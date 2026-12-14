@@ -1513,6 +1513,10 @@ sub verify_action
 	if (!&backend_minimum_version(9, 4)) {
 		delete $METRICS_COMMANDS{'archiver_stats'};
 	}
+	# Column temporary of pg_replication_slots appears in PG10
+	if (!&backend_minimum_version(10, 0)) {
+		delete $METRICS_COMMANDS{'slot_stats'};
+	}
 	if (!&backend_minimum_version(8, 3)) {
 		delete $METRICS_COMMANDS{'bgwriter_stats'};
 		delete $METRICS_COMMANDS{'pg_buffercache_stats'};
@@ -3657,10 +3661,15 @@ sub dump_pgreplicationslots
 
 	my $sql = sprintf(
 		"SELECT date_trunc('seconds', now()), slot_name, plugin, slot_type, database, " .
-		"temporary, active %s %s " .
+		"temporary, active %s %s, " .
+		# Size of WAL retained by the slot: from restart_lsn to the current
+		# WAL position, on a standby the last WAL position received or replayed
+		"pg_wal_lsn_diff(CASE WHEN pg_is_in_recovery() " .
+		"THEN coalesce(pg_last_wal_receive_lsn(), pg_last_wal_replay_lsn()) " .
+		"ELSE pg_current_wal_lsn() END, restart_lsn)::bigint AS retained_wal " .
 		"FROM pg_replication_slots",
 		&backend_minimum_version(13, 0) ? ", wal_status, safe_wal_size" : "",
-		&backend_minimum_version(17, 0) ? ", inactive_since, conflicting, invalidation_reason, failover, synced " : ""
+		&backend_minimum_version(17, 0) ? ", inactive_since, conflicting, invalidation_reason, failover, synced" : ""
 	);
 
 	return $sql;

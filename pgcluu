@@ -8229,6 +8229,9 @@ sub pg_stat_archiver_report
 #   PG13+: 7 wal_status, 8 safe_wal_size
 #   PG17+: 9 inactive_since, 10 conflicting, 11 invalidation_reason,
 #          12 failover, 13 synced
+#   last: retained_wal, size of WAL retained by the slot. It is not present
+#   in files collected by older pgcluu_collectd, which have 7, 9 or 14
+#   fields instead of 8, 10 or 15.
 #
 #   $all_replication_slots{$time}{$slot_name}{column} = value
 ####
@@ -8258,6 +8261,10 @@ sub pg_replication_slots
 		}
 		next if (grep { $_ > $t } keys %all_replication_slots);
 
+		# The size of retained WAL is the last column when it is collected
+		if (grep { $#data == $_ } (7, 9, 14)) {
+			$all_replication_slots{$t}{$data[1]}{retained_wal} = pop(@data);
+		}
 		for (my $i = 1; $i <= $#data; $i++) {
 			$all_replication_slots{$t}{$data[1]}{$REPLSLOT_COLUMNS[$i-1]} = $data[$i];
 		}
@@ -9201,19 +9208,29 @@ EOF
 		# Number of columns depends on the PostgreSQL version
 		my $ncols = 6;
 		my $snapshot = '';
+		my $has_retained = 0;
+		my $max_retained = 0;
 		foreach my $s (@slots) {
 			$ncols = $all_replication_slots{$t}{$s}{ncols} if ($all_replication_slots{$t}{$s}{ncols} > $ncols);
 			$snapshot = $all_replication_slots{$t}{$s}{snapshot};
+			if (exists $all_replication_slots{$t}{$s}{retained_wal}) {
+				$has_retained = 1;
+				my $r = $all_replication_slots{$t}{$s}{retained_wal};
+				$max_retained = $r if ($r ne '' && $r > $max_retained);
+			}
 		}
 		my %labels = (
 			'slot_name' => 'Slot name', 'plugin' => 'Plugin', 'slot_type' => 'Type',
 			'database' => 'Database', 'temporary' => 'Temporary', 'active' => 'Active',
+			'retained_wal' => 'Retained WAL',
 			'wal_status' => 'WAL status', 'safe_wal_size' => 'Safe WAL size',
 			'inactive_since' => 'Inactive since', 'conflicting' => 'Conflicting',
 			'invalidation_reason' => 'Invalidation reason', 'failover' => 'Failover',
 			'synced' => 'Synced'
 		);
 		my @cols = @REPLSLOT_COLUMNS[0 .. $ncols-1];
+		# Show the retained WAL size just after the active column
+		splice(@cols, 6, 0, 'retained_wal') if ($has_retained);
 		my $nactive = 0;
 		my $slots_infos = '<tr>' . join('', map { "<th>$labels{$_}</th>" } @cols) . "</tr>\n";
 		foreach my $s (@slots)
@@ -9226,6 +9243,9 @@ EOF
 				if ($c eq 'safe_wal_size') {
 					# NULL means unlimited (max_slot_wal_keep_size = -1) or slot lost
 					$val = ($val ne '') ? &pretty_print_size($val) : '-';
+				} elsif ($c eq 'retained_wal') {
+					# NULL when the slot has never reserved WAL (restart_lsn is NULL)
+					$val = ($val ne '') ? (($val > 0) ? &pretty_print_size($val) : '0 B') : '-';
 				} elsif ($val eq 't') {
 					$val = 'yes';
 				} elsif ($val eq 'f') {
@@ -9249,6 +9269,10 @@ EOF
 			$slots_infos .= "</tr>\n";
 		}
 		my $nslots = $#slots + 1;
+		my $retained_infos = '';
+		if ($has_retained) {
+			$retained_infos = qq{		<li><span class="figure">} . ($max_retained ? &pretty_print_size($max_retained) : '0 B') . qq{</span> <span class="figure-label">Max WAL retained by a slot</span></li>};
+		}
 		my $ninactive = $nslots - $nactive;
 
 		print $fh <<EOF;
@@ -9264,6 +9288,7 @@ EOF
 		<li></li>
 		<li><span class="figure">$nslots</span> <span class="figure-label">Replication slots</span></li>
 		<li><span class="figure">$ninactive</span> <span class="figure-label">Inactive slots</span></li>
+$retained_infos
 		<li><span class="figure-label">State at $snapshot</span></li>
 		</ul>
 		</div>
