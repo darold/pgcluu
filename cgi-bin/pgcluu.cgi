@@ -1863,7 +1863,7 @@ sub read_conf
 			$e_sec = '00';
 		} elsif ($END =~ /^(\d{4})-(\d+)-(\d+)$/) {
 			$END = &timegm_nocheck(0, 0, 0, $3, $2 - 1, $1 - 1900) * 1000;
-			$e_day = printf("%02d", 3);
+			$e_day = sprintf("%02d", $3);
 			$e_month = sprintf("%02d", $2);
 			$e_year = $1;
 			$e_hour = '00';
