@@ -1291,6 +1291,16 @@
          "Replication lag with none"
       ]
    },
+   "db=all&action=cluster-replication_slots" : {
+      "graphs" : [],
+      "notices" : [
+         "<b>NO DATASET</b>"
+      ],
+      "rows" : [
+         "Start: | &nbsp; End: | &nbsp;&nbsp;"
+      ],
+      "titles" : []
+   },
    "db=all&action=cluster-settings" : {
       "graphs" : [],
       "notices" : [],

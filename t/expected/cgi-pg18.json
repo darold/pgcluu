@@ -1765,6 +1765,16 @@
          "Replication lag with none"
       ]
    },
+   "db=all&action=cluster-replication_slots" : {
+      "graphs" : [],
+      "notices" : [
+         "<b>NO DATASET</b>"
+      ],
+      "rows" : [
+         "Start: | &nbsp; End: | &nbsp;&nbsp;"
+      ],
+      "titles" : []
+   },
    "db=all&action=cluster-settings" : {
       "graphs" : [],
       "notices" : [],
@@ -2441,11 +2451,14 @@
       "graphs" : [],
       "notices" : [],
       "rows" : [
-         "Start: | &nbsp; End: | &nbsp;&nbsp;"
+         "Slot name | Plugin | Type | Database | Temporary | Active | WAL status | Safe WAL size | Inactive since | Conflicting | Invalidation reason | Failover | Synced",
+         "Start: | &nbsp; End: | &nbsp;&nbsp;",
+         "pgcluu_test | test_decoding | logical | postgres | no | no | extended | - | 2026-10-05 15:44:32 | no | - | no | no"
       ],
       "titles" : [
          "Cluster",
          "Databases",
+         "Replication slots",
          "Packages"
       ]
    },

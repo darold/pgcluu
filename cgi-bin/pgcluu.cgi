@@ -120,6 +120,18 @@ our %all_database_buffercache = ();
 our %all_database_usagecount = ();
 our %all_database_isdirty = ();
 our %all_stat_archiver = ();
+our %all_replication_slots = ();
+our %all_stat_replication_slots = ();
+our %all_stat_replication_slots_prev = ();
+# Columns collected from pg_replication_slots (see pg_replication_slots())
+our @REPLSLOT_COLUMNS = qw(
+	slot_name plugin slot_type database temporary active wal_status
+	safe_wal_size inactive_since conflicting invalidation_reason failover synced
+);
+# Cumulative columns collected from pg_stat_replication_slots (PG14+)
+our @STAT_REPLSLOT_COLUMNS = qw(
+	spill_txns spill_count spill_bytes stream_txns stream_count stream_bytes total_txns total_bytes
+);
 our %all_stat_statements = ();
 our %all_stat_unlogged = ();
 our %all_postgresql_conf_diff = ();
@@ -221,6 +233,9 @@ our @pg_to_be_stored = (
 	'all_database_usagecount',
 	'all_database_isdirty',
 	'all_stat_archiver',
+	'all_replication_slots',
+	'all_stat_replication_slots',
+	'all_stat_replication_slots_prev',
 	'all_stat_statements',
 	'all_stat_unlogged',
 	'all_pgbouncer_ini_diff',
@@ -371,6 +386,9 @@ our %pg_action_map = (
 	'cluster-xlog' => 'all_stat_replication',
 	'cluster-archive' => 'all_stat_archiver',
 	'cluster-replication' => 'all_stat_replication',
+	# The previous raw values are required to compute the deltas of the
+	# csv lines written after the cache files.
+	'cluster-replication_slots' => 'all_stat_replication_slots,all_stat_replication_slots_prev',
 	'buffercache-relation' => 'all_relation_buffercache',
 	'statio-buffercache' => 'all_relation_buffercache',
 	'table-vacuums-analyzes' => 'all_vacuum_stat',
@@ -1431,6 +1449,32 @@ my %DB_GRAPH_INFOS = (
 			'description' => 'Number of local buffers evicted per second to make room for another block of a temporary relation, by backend type (pg_stat_io object temp relation).',
 			'ylabel' => 'Buffers per second',
 			'legends' => [],
+		},
+	},
+	'pg_stat_replication_slots.csv' => {
+		'1' => {
+			'name' =>  'cluster-replslot_txns',
+			'page' =>  'cluster-replication_slots',
+			'title' => 'Logical decoding transactions on slot %s',
+			'description' => 'Number of transactions decoded per second (total), and number of transactions spilled to disk or streamed to the output plugin because the memory used by logical decoding exceeded logical_decoding_work_mem (pg_stat_replication_slots). A transaction may be spilled or streamed several times.',
+			'ylabel' => 'Transactions per second',
+			'legends' => ['total','spilled','streamed'],
+		},
+		'2' => {
+			'name' =>  'cluster-replslot_bytes',
+			'page' =>  'cluster-replication_slots',
+			'title' => 'Logical decoding data volume on slot %s',
+			'description' => 'Amount of decoded transaction data sent to the output plugin per second (total), and amount of data spilled to disk or streamed in-progress (pg_stat_replication_slots). A high spilled volume means that logical_decoding_work_mem is too small for the transactions decoded, or that the subscription does not use streaming.',
+			'ylabel' => 'Size per second',
+			'legends' => ['total','spilled','streamed'],
+		},
+		'3' => {
+			'name' =>  'cluster-replslot_counts',
+			'page' =>  'cluster-replication_slots',
+			'title' => 'Spill and stream operations on slot %s',
+			'description' => 'Number of times per second that transactions were spilled to disk or streamed to the output plugin (pg_stat_replication_slots).',
+			'ylabel' => 'Operations per second',
+			'legends' => ['spill','stream'],
 		},
 	},
 	'pg_stat_archiver.csv' => {
@@ -7602,6 +7646,290 @@ sub pg_stat_archiver_report
 	}
 }
 
+####
+# Load the state of the replication slots (pg_replication_slots), the file
+# is overridden by pgcluu_collectd at each run so only the last snapshot is
+# kept in memory, it is reported on the home page. This file is read by
+# show_home() directly, in csv and in cache mode, as the cache can be older
+# than the last snapshot.
+#
+#   0 timestamp, 1 slot_name, 2 plugin, 3 slot_type, 4 database,
+#   5 temporary, 6 active
+#   PG13+: 7 wal_status, 8 safe_wal_size
+#   PG17+: 9 inactive_since, 10 conflicting, 11 invalidation_reason,
+#          12 failover, 13 synced
+#   last: retained_wal, size of WAL retained by the slot. It is not present
+#   in files collected by older pgcluu_collectd, which have 7, 9 or 14
+#   fields instead of 8, 10 or 15.
+#
+#   $all_replication_slots{$time}{$slot_name}{column} = value
+####
+sub pg_replication_slots
+{
+	my ($input_dir, $file) = @_;
+
+	# Load data from file, empty values are kept so that we can
+	# distinguish a NULL from a zero, normalize_line() is not used.
+	my $curfh = open_filehdl("$input_dir/$file");
+	while (my $l = <$curfh>)
+	{
+		chomp($l);
+		$l =~ s/\r//;
+		my @data = split(/;/, $l, -1);
+		next if ($#data < 6 || $data[0] !~ /^\d+/);
+
+		my $snapshot = $data[0];
+		$snapshot =~ s/[+-]\d\d(:\d\d)?$//;
+		my $t = &convert_time($data[0]);
+
+		# Only keep the most recent snapshot
+		foreach my $old (keys %all_replication_slots) {
+			delete $all_replication_slots{$old} if ($old < $t);
+		}
+		next if (grep { $_ > $t } keys %all_replication_slots);
+
+		# The size of retained WAL is the last column when it is collected
+		if (grep { $#data == $_ } (7, 9, 14)) {
+			$all_replication_slots{$t}{$data[1]}{retained_wal} = pop(@data);
+		}
+		for (my $i = 1; $i <= $#data; $i++) {
+			$all_replication_slots{$t}{$data[1]}{$REPLSLOT_COLUMNS[$i-1]} = $data[$i];
+		}
+		$all_replication_slots{$t}{$data[1]}{snapshot} = $snapshot;
+		$all_replication_slots{$t}{$data[1]}{ncols} = $#data;
+	}
+	$curfh->close();
+
+	return 0;
+}
+
+# Return the html code of the replication slots panel of the home page
+sub replication_slots_html
+{
+	my @slot_times = sort {$b <=> $a} keys %all_replication_slots;
+	return '' if ($#slot_times < 0);
+
+	my $t = $slot_times[0];
+	my @slots = sort {$a cmp $b} keys %{$all_replication_slots{$t}};
+	# Number of columns depends on the PostgreSQL version
+	my $ncols = 6;
+	my $snapshot = '';
+	my $has_retained = 0;
+	my $max_retained = 0;
+	foreach my $s (@slots) {
+		$ncols = $all_replication_slots{$t}{$s}{ncols} if ($all_replication_slots{$t}{$s}{ncols} > $ncols);
+		$snapshot = $all_replication_slots{$t}{$s}{snapshot};
+		if (exists $all_replication_slots{$t}{$s}{retained_wal}) {
+			$has_retained = 1;
+			my $r = $all_replication_slots{$t}{$s}{retained_wal};
+			$max_retained = $r if ($r ne '' && $r > $max_retained);
+		}
+	}
+	my %labels = (
+		'slot_name' => 'Slot name', 'plugin' => 'Plugin', 'slot_type' => 'Type',
+		'database' => 'Database', 'temporary' => 'Temporary', 'active' => 'Active',
+		'retained_wal' => 'Retained WAL',
+		'wal_status' => 'WAL status', 'safe_wal_size' => 'Safe WAL size',
+		'inactive_since' => 'Inactive since', 'conflicting' => 'Conflicting',
+		'invalidation_reason' => 'Invalidation reason', 'failover' => 'Failover',
+		'synced' => 'Synced'
+	);
+	my @cols = @REPLSLOT_COLUMNS[0 .. $ncols-1];
+	# Show the retained WAL size just after the active column
+	splice(@cols, 6, 0, 'retained_wal') if ($has_retained);
+	my $nactive = 0;
+	my $slots_infos = '<tr>' . join('', map { "<th>$labels{$_}</th>" } @cols) . "</tr>\n";
+	foreach my $s (@slots)
+	{
+		$nactive++ if ($all_replication_slots{$t}{$s}{active} eq 't');
+		$slots_infos .= '<tr>';
+		foreach my $c (@cols)
+		{
+			my $val = $all_replication_slots{$t}{$s}{$c} // '';
+			if ($c eq 'safe_wal_size') {
+				# NULL means unlimited (max_slot_wal_keep_size = -1) or slot lost
+				$val = ($val ne '') ? &pretty_print_size($val) : '-';
+			} elsif ($c eq 'retained_wal') {
+				# NULL when the slot has never reserved WAL (restart_lsn is NULL)
+				$val = ($val ne '') ? (($val > 0) ? &pretty_print_size($val) : '0 B') : '-';
+			} elsif ($val eq 't') {
+				$val = 'yes';
+			} elsif ($val eq 'f') {
+				$val = 'no';
+			} elsif ($c eq 'inactive_since') {
+				$val =~ s/\..*//;
+				$val =~ s/[+-]\d\d(:\d\d)?$//;
+			}
+			$val = '-' if ($val eq '');
+			# Highlight slots that are not active or that have
+			# lost or may lose the WAL they need
+			if ((($c eq 'active') && ($val eq 'no'))
+				|| (($c eq 'wal_status') && ($val =~ /^(unreserved|lost)$/))
+				|| (($c eq 'conflicting') && ($val eq 'yes'))
+				|| (($c eq 'invalidation_reason') && ($val ne '-')))
+			{
+				$val = qq{<span class="text-danger"><b>$val</b></span>};
+			}
+			$slots_infos .= "<td>$val</td>";
+		}
+		$slots_infos .= "</tr>\n";
+	}
+	my $nslots = $#slots + 1;
+	my $ninactive = $nslots - $nactive;
+	my $retained_infos = '';
+	if ($has_retained) {
+		$retained_infos = qq{		<li><span class="figure">} . ($max_retained ? &pretty_print_size($max_retained) : '0 B') . qq{</span> <span class="figure-label">Max WAL retained by a slot</span></li>};
+	}
+
+	return qq{
+            <div class="col-md-12">
+              <div class="panel panel-default">
+              <div class="panel-heading">
+              <i class="glyphicon icon-exchange icon-2x pull-left"></i><h2>Replication slots</h2>
+              </div>
+              <div class="panel-body">
+		<div class="key-figures">
+		<ul>
+		<li></li>
+		<li><span class="figure">$nslots</span> <span class="figure-label">Replication slots</span></li>
+		<li><span class="figure">$ninactive</span> <span class="figure-label">Inactive slots</span></li>
+$retained_infos
+		<li><span class="figure-label">State at $snapshot</span></li>
+		</ul>
+		</div>
+		<table class="table table-striped" id="home-replication-slots-table">
+		<tbody>
+		$slots_infos
+		</tbody>
+		</table>
+              </div>
+              </div>
+            </div><!--/span-->
+};
+}
+
+####
+# Compute logical decoding statistics of replication slots from file
+# pg_stat_replication_slots.csv (PG14+):
+#
+#   0 timestamp, 1 slot_name, 2 spill_txns, 3 spill_count, 4 spill_bytes,
+#   5 stream_txns, 6 stream_count, 7 stream_bytes, 8 total_txns,
+#   9 total_bytes, 10 stats_reset
+#
+# Values are cumulative, the deltas between two snapshots are computed here.
+# Last raw values are kept in %all_stat_replication_slots_prev, which is saved
+# in the binary cache by pgcluu, so that deltas are continuous when the end
+# of a csv file is read after loading the cache.
+#   $all_stat_replication_slots{$time}{interval} = seconds since previous snapshot
+#   $all_stat_replication_slots{$time}{$slot_name}{metric} = delta
+####
+sub pg_stat_replication_slots
+{
+	my ($input_dir, $file, $offset) = @_;
+
+	my $cur_time = '';
+	# Load data from file
+	my $curfh = open_filehdl("$input_dir/$file");
+	$curfh->seek($offset,0);
+	while (my $l = <$curfh>)
+	{
+		$offset += length($l);
+		my @data = split(/;/, $l);
+		next if ($#data < 9);
+		next if (!&normalize_line(\@data));
+
+		my $t = $data[0];
+		# A new snapshot is starting
+		if ($t ne $cur_time)
+		{
+			# Skip snapshot already seen in a previous run
+			next if ($all_stat_replication_slots_prev{time} && $t <= $all_stat_replication_slots_prev{time});
+			if ($all_stat_replication_slots_prev{time}) {
+				$all_stat_replication_slots{$t}{interval} = ($t - $all_stat_replication_slots_prev{time})/1000;
+			}
+			$all_stat_replication_slots_prev{lasttime} = $all_stat_replication_slots_prev{time} || 0;
+			$all_stat_replication_slots_prev{time} = $t;
+			$cur_time = $t;
+		}
+
+		my $slot = $data[1];
+		for (my $i = 0; $i <= $#STAT_REPLSLOT_COLUMNS; $i++)
+		{
+			my $col = $STAT_REPLSLOT_COLUMNS[$i];
+			my $val = $data[$i+2] || 0;
+			# A slot not seen in the previous snapshot has been created
+			# since, its previous value is 0. There is no delta on the
+			# very first snapshot, this is just the starting point.
+			if ($all_stat_replication_slots_prev{lasttime})
+			{
+				my $delta = $val - ($all_stat_replication_slots_prev{vals}{$slot}{$col} || 0);
+				$delta = 0 if ($delta < 0);
+				$all_stat_replication_slots{$t}{$slot}{$col} = $delta;
+			}
+			$all_stat_replication_slots_prev{vals}{$slot}{$col} = $val;
+		}
+	}
+	$curfh->close();
+
+	return $offset || 0;
+}
+
+# Compute graphs of logical decoding statistics of replication slots
+sub pg_stat_replication_slots_report
+{
+	my ($src_base, $db, %data_info) = @_;
+
+	return if ( ($ACTION eq 'home') || ($ACTION eq 'database-info') );
+
+	# Series per slot: graph name => [ metrics ]
+	my %graph_metrics = (
+		'cluster-replslot_txns'   => [ 'total_txns', 'spill_txns', 'stream_txns' ],
+		'cluster-replslot_bytes'  => [ 'total_bytes', 'spill_bytes', 'stream_bytes' ],
+		'cluster-replslot_counts' => [ 'spill_count', 'stream_count' ],
+	);
+
+	my %series = ();
+	my $tz = ($STATS_TIMEZONE*3600*1000);
+	foreach my $t (sort {$a <=> $b} keys %all_stat_replication_slots)
+	{
+		my $interval = $all_stat_replication_slots{$t}{interval};
+		next if (!$interval);
+		foreach my $slot (keys %{$all_stat_replication_slots{$t}})
+		{
+			next if ($slot eq 'interval');
+			foreach my $g (keys %graph_metrics)
+			{
+				foreach my $m (@{$graph_metrics{$g}}) {
+					$series{$slot}{$m} .= '[' . ($t - $tz) . ',' . sprintf("%0.2f", ($all_stat_replication_slots{$t}{$slot}{$m} || 0)/$interval) . '],';
+				}
+			}
+		}
+	}
+	%all_stat_replication_slots = ();
+
+	if (scalar keys %series == 0) {
+		print qq{<div class="jqplot-graph linegraph"><blockquote><b>NO DATASET</b></blockquote></div>};
+		return;
+	}
+
+	foreach my $id (sort {$a <=> $b} keys %data_info)
+	{
+		my $name = $data_info{$id}{name};
+		next if (!exists $graph_metrics{$name});
+		# The action can be a graph name or the name of the page
+		next if (($name ne $REAL_ACTION) && ($data_info{$id}{page} ne $REAL_ACTION));
+		foreach my $slot (sort {$a cmp $b} keys %series)
+		{
+			my @graphs = ();
+			foreach my $m (@{$graph_metrics{$name}}) {
+				(my $d = $series{$slot}{$m}) =~ s/,$//;
+				push(@graphs, $d);
+			}
+			print &jqplot_linegraph_array($IDX++, $name, \%{$data_info{$id}}, $slot, @graphs);
+		}
+	}
+}
+
 # Compute graphs of statements statistics
 sub pg_stat_statements
 {
@@ -8361,6 +8689,14 @@ EOF
 
 EOF
 	}
+
+	# Current state of the replication slots, the csv file is overridden
+	# at each run of pgcluu_collectd, it is read even in cache mode as it
+	# can be more recent than the cache.
+	if ($in_dir && -e "$in_dir/pg_replication_slots.csv" && !-z "$in_dir/pg_replication_slots.csv") {
+		&pg_replication_slots($in_dir, 'pg_replication_slots.csv');
+	}
+	print &replication_slots_html();
 
 	if (exists $OVERALL_STATS{'archiver'}) {
 		my $archiver_infos = '';
@@ -9222,6 +9558,7 @@ $stat_io_menu			      </ul>
 			      <ul class="dropdown-menu">
 			      <li id="menu-cluster-xlog"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=all&action=cluster-xlog&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Wal bytes written</a></li>
 			      <li id="menu-cluster-replication"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=all&action=cluster-replication&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Replication lag</a></li>
+			      <li id="menu-cluster-replication_slots"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=all&action=cluster-replication_slots&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Replication slots</a></li>
 			      <li id="menu-cluster-conflicts"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=all&action=cluster-conflicts&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Conflicts</a></li>
 			      </ul>
 		        </li>
