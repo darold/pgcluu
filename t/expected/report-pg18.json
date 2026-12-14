@@ -1844,7 +1844,9 @@
          "/dev/vdb1 | 200G | 61G | 140G | 31% | /var/lib/postgresql",
          "Filesystem | Mount | type | Options",
          "Filesystem | Size | Used | Free | Use% | Mount",
+         "Slot name | Plugin | Type | Database | Temporary | Active | WAL status | Safe WAL size | Inactive since | Conflicting | Invalidation reason | Failover | Synced",
          "USER | PID | %CPU | %MEM | VSZ | RSS | TTY | STAT | START | TIME | COMMAND",
+         "pgcluu_test | test_decoding | logical | postgres | no | no | extended | - | 2026-10-05 15:44:32 | no | - | no | no",
          "postgres | 100 | 0.0 | 0.1 | 222872 | 5788 | ? | Ss | 16:52 | 0:00 | postgres: background writer",
          "postgres | 102 | 0.0 | 0.2 | 222736 | 10176 | ? | Ss | 16:52 | 0:00 | postgres: walwriter",
          "postgres | 103 | 0.0 | 0.2 | 224344 | 8956 | ? | Ss | 16:52 | 0:00 | postgres: autovacuum launcher",
@@ -1859,6 +1861,7 @@
       "titles" : [
          "Cluster",
          "Databases",
+         "Replication slots",
          "Archiver",
          "Packages",
          "PGDATA",
