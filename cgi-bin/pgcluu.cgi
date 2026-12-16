@@ -10615,6 +10615,7 @@ sub compute_dirty_stat
 {
 	for (my $i = 0; $i <= $#_; $i++) {
 		# hostname;interval;timestamp;kbmemfree;kbmemused;%memused;kbbuffers;kbcached;kbcommit;%commit;kbactive;kbinact;kbdirty
+		# hostname;interval;timestamp;kbmemfree;kbavail;kbmemused;%memused;kbbuffers;kbcached;kbcommit;%commit;kbactive;kbinact;kbdirty;kbanonpg;kbslab;kbkstack;kbpgtbl;kbvmused
 		my @data = split(/;/, $_[$i]);
 		next if ($data[2] !~ /^\d+/);
 
@@ -10626,11 +10627,13 @@ sub compute_dirty_stat
 		next if ($END   && ($data[2] > $END));
 
 		map { s/,/\./ } @data ;
-		my $kbdirty = ($data[12]*1024) || 0;
+		# kbavail have been added which change other data indices (sysstat v11.7.4)
+		my $j = ($#data > 13) ? 1 : 0;
+		my $kbdirty = ($data[12+$j]*1024) || 0;
 		if ($ACTION ne 'home') {
-			$sar_dirty_stat{$data[2]}{'kbactive'}= ($data[10]*1024)||0;
-			$sar_dirty_stat{$data[2]}{'kbinact'} = ($data[11]*1024)||0;
-			$sar_dirty_stat{$data[2]}{'kbdirty'} = ($data[12]*1024)||0;
+			$sar_dirty_stat{$data[2]}{'kbactive'}= ($data[10+$j]*1024)||0;
+			$sar_dirty_stat{$data[2]}{'kbinact'} = ($data[11+$j]*1024)||0;
+			$sar_dirty_stat{$data[2]}{'kbdirty'} = $kbdirty;
 		} else {
 			if ($kbdirty && (!exists $OVERALL_STATS{'system'}{'kbdirty'} || ($OVERALL_STATS{'system'}{'kbdirty'}[1] < $kbdirty))) {
 				@{$OVERALL_STATS{'system'}{'kbdirty'}} = ($data[2], $kbdirty);
