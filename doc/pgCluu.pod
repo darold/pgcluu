@@ -657,6 +657,14 @@ rotational devices, open files limit of the postmaster and pressure stall
 information. They use the system information (sysinfo.txt), the kernel
 statistics (kernel_stats.csv), the sar statistics and the PostgreSQL settings.
 
+The PostgreSQL checks are: max_connections compared to the highest number of
+connections observed, huge_pages, shared_buffers when the cache hit ratio is
+low, effective_cache_size, requested checkpoints (max_wal_size),
+random_page_cost and I/O concurrency on SSD storage, sessions idle in
+transaction (idle_in_transaction_session_timeout), track_io_timing,
+log_temp_files when temporary files are created, settings pending restart and
+data checksums.
+
 The commands are suggestions: review each of them according to the context
 (workload, hardware, other services on the host) and test them before applying
 them in production. When the statistics cover less than 24 hours the page warns

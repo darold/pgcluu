@@ -71,9 +71,10 @@ Tests
                        passes with a sample cut in the middle of a line and
                        lines read again, samples with the same timestamp,
                        pgcluu.cgi from the csv and the cache files.
-  15_actions.t         Actions report (tuning commands) from the PG18 fixture
-                       and from modified system information and kernel
-                       statistics: actions, checks without action, checks not
+  15_actions.t         Actions report (tuning commands) from the PG16 and PG18
+                       fixtures and from modified system information, kernel
+                       statistics, settings and connections: kernel and
+                       PostgreSQL actions, checks without action, checks not
                        evaluated, commands following the distribution, script
                        grouping the commands, --disable-actions and menu.
 

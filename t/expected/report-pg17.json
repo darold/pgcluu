@@ -1,4 +1,29 @@
 {
+   "actions.html" : {
+      "graphs" : [],
+      "notices" : [],
+      "rows" : [
+         "Check | Finding",
+         "Check | Missing data",
+         "Effective cache size | effective_cache_size and MemTotal (sysinfo.txt)",
+         "Huge pages | huge_pages is try, shared memory size is 25.00 MB.",
+         "I/O settings for SSD storage | devices queue settings (sysinfo.txt), random_page_cost and effective_io_concurrency",
+         "I/O timing | track_io_timing is on.",
+         "Low | Data checksums | Data checksums are disabled: a corruption of the data files by the storage is not detected when the pages are read.pg_checksums rewrites all the data files with the server stopped, the duration depends on the size of the cluster. The standby servers must be processed too or rebuilt from the primary.See: PostgreSQL settings | pg_checksums --enable --progress -D $PGDATA | PostgreSQL stopped",
+         "Low | Temporary files logging | 21 temporary files (96.27 MB) have been created during the period but log_temp_files is -1: the queries creating them are not logged and can not be found to tune them or the work_mem of their sessions.Use a size threshold instead of 0 if too many small temporary files are logged.See: Temporary files | ALTER SYSTEM SET log_temp_files = 0; SELECT pg_reload_conf(); | Reload of the configuration",
+         "Maximum number of connections | max_connections = 100, at most 1 connections observed.",
+         "Medium | Checkpoints | 100.0% of the checkpoints were requested (7 requested, 0 scheduled): they are mostly triggered by the WAL volume reaching max_wal_size (1.00 GB) instead of checkpoint_timeout, this increases the writes and the full page images in the WAL.The WAL directory must have enough space for the new max_wal_size (it is a soft limit). Requested checkpoints can also come from manual CHECKPOINT commands or from backups.See: Checkpoints | ALTER SYSTEM SET max_wal_size = '2GB'; SELECT pg_reload_conf(); | Reload of the configuration",
+         "Priority | Action | Finding | Commands | Apply",
+         "Sessions idle in transaction | idle_in_transaction_session_timeout = 0, at most 0 sessions idle in transaction.",
+         "Settings pending restart | No setting is waiting for a restart.",
+         "Shared buffers | shared_buffers, MemTotal (sysinfo.txt) and database statistics (pg_stat_database.csv)"
+      ],
+      "titles" : [
+         "Actions",
+         "PostgreSQL actions",
+         "All commands"
+      ]
+   },
    "cluster-archive.html" : {
       "graphs" : [
          {

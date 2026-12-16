@@ -109,6 +109,34 @@ our %ACTION_THRESHOLDS = (
 	'overcommit_margin' => 1.2,
 	# Recommended vm.swappiness when a swap space is configured
 	'swappiness' => 1,
+	# max_connections: margin applied to the highest number of connections
+	# observed and minimum value, the change is recommended when the current
+	# value is more than twice the computed one
+	'max_connections_margin' => 1.5,
+	'max_connections_min' => 100,
+	# shared_buffers is recommended to be set to shared_buffers_pct of the
+	# memory when it is lower than shared_buffers_min_pct and the cache hit
+	# ratio is lower than cache_hit_ratio
+	'shared_buffers_pct' => 25,
+	'shared_buffers_min_pct' => 15,
+	'cache_hit_ratio' => 99,
+	# effective_cache_size is recommended to be set to
+	# effective_cache_size_pct of the memory when it is lower than
+	# effective_cache_size_min_pct
+	'effective_cache_size_pct' => 75,
+	'effective_cache_size_min_pct' => 50,
+	# Percentage of requested checkpoints from which max_wal_size is
+	# recommended to be increased, and minimum number of checkpoints
+	'checkpoints_req_pct' => 10,
+	'checkpoints_min' => 5,
+	# I/O settings on non rotational storage
+	'ssd_random_page_cost_max' => 2,
+	'ssd_random_page_cost' => 1.1,
+	'ssd_io_concurrency_min' => 100,
+	'ssd_io_concurrency' => 200,
+	# Sessions idle in transaction from which a timeout is recommended
+	'idle_in_xact_min' => 5,
+	'idle_in_xact_timeout' => '10min',
 );
 
 # Global variables that need to be saved in incremental mode
@@ -9895,6 +9923,49 @@ sub collect_action_facts
 			}
 		}
 	}
+	elsif ($name eq 'pg_stat_connections')
+	{
+		foreach my $t (keys %all_stat_connections)
+		{
+			&action_period($t);
+			my ($total, $idle) = (0, 0);
+			foreach my $db (keys %{$all_stat_connections{$t}}) {
+				$total += $all_stat_connections{$t}{$db}{total} || 0;
+				$idle += $all_stat_connections{$t}{$db}{idle_in_xact} || 0;
+			}
+			# Keep the first timestamp of the highest value
+			my $c = \%{$ACTION_FACTS{connections}};
+			if (!exists $c->{peak} || $total > $c->{peak} || ($total == $c->{peak} && $t < $c->{peak_time})) {
+				$c->{peak} = $total;
+				$c->{peak_time} = $t;
+			}
+			if (!exists $c->{idle_in_xact_peak} || $idle > $c->{idle_in_xact_peak} || ($idle == $c->{idle_in_xact_peak} && $t < $c->{idle_in_xact_peak_time})) {
+				$c->{idle_in_xact_peak} = $idle;
+				$c->{idle_in_xact_peak_time} = $t;
+			}
+		}
+	}
+	elsif ($name eq 'pg_stat_database')
+	{
+		foreach my $t (keys %all_stat_database)
+		{
+			next if (!exists $all_stat_database{$t}{all});
+			&action_period($t);
+			foreach my $k ('blks_hit', 'blks_read', 'temp_files', 'temp_bytes') {
+				$ACTION_FACTS{database}{$k} += $all_stat_database{$t}{all}{$k} || 0;
+			}
+		}
+	}
+	elsif ($name eq 'pg_stat_bgwriter')
+	{
+		foreach my $t (keys %all_stat_bgwriter)
+		{
+			&action_period($t);
+			foreach my $k ('checkpoints_timed', 'checkpoints_req') {
+				$ACTION_FACTS{bgwriter}{$k} += $all_stat_bgwriter{$t}{$k} || 0;
+			}
+		}
+	}
 	elsif ($name eq 'kernel_stats')
 	{
 		foreach my $t (keys %kernel_stats)
@@ -10453,6 +10524,402 @@ sub action_rule_iosched
 	return \%r;
 }
 
+# Return true when all the disk devices of sysinfo.txt are non rotational,
+# false when one is rotational and undef when it is unknown.
+sub action_all_ssd
+{
+	return undef if (!exists $sysinfo{DEVICES} || scalar keys %{$sysinfo{DEVICES}} == 0);
+	my $n = 0;
+	foreach my $dev (keys %{$sysinfo{DEVICES}})
+	{
+		next if ($dev =~ /^(sr|loop|ram|zram|fd)\d/);
+		foreach my $l (@{$sysinfo{DEVICES}{$dev}}) {
+			if ($l =~ /^\/queue\/rotational : (\d+)/) {
+				return 0 if ($1 != 0);
+				$n++;
+			}
+		}
+	}
+	return undef if (!$n);
+	return 1;
+}
+
+# Round down a recommended memory size: to the GB above 8GB, to 128MB below
+sub action_round_size
+{
+	my $bytes = shift;
+
+	my $unit = ($bytes >= 8 * 1024**3) ? 1024**3 : 128 * 1024**2;
+	my $val = int($bytes / $unit) * $unit;
+	return ($val > 0) ? $val : $unit;
+}
+
+# Format the date of a statistic for the findings
+sub action_date
+{
+	my $t = shift;
+
+	return POSIX::strftime('%Y-%m-%d %H:%M:%S', gmtime($t/1000));
+}
+
+# Check max_connections against the highest number of connections observed
+sub action_rule_max_connections
+{
+	my %r = ('id' => 'max_connections', 'section' => 'postgresql', 'title' => 'Maximum number of connections');
+
+	my $max = &action_setting('max_connections');
+	if (!defined $max || !exists $ACTION_FACTS{connections}) {
+		$r{status} = 'na';
+		$r{missing} = 'max_connections and connections statistics (pg_stat_connections.csv)';
+		return \%r;
+	}
+	my $peak = $ACTION_FACTS{connections}{peak};
+	my $rec = POSIX::ceil($peak * $ACTION_THRESHOLDS{max_connections_margin} / 100) * 100;
+	$rec = $ACTION_THRESHOLDS{max_connections_min} if ($rec < $ACTION_THRESHOLDS{max_connections_min});
+	if ($max <= $rec * 2) {
+		$r{status} = 'ok';
+		$r{finding} = "max_connections = $max, at most $peak connections observed.";
+		return \%r;
+	}
+	$r{status} = 'action';
+	$r{priority} = ($max >= $rec * 5) ? 'high' : 'medium';
+	$r{finding} = "max_connections = <b>$max</b> while at most <b>$peak</b> connections have been observed (" . &action_date($ACTION_FACTS{connections}{peak_time}) . "). PostgreSQL reserves shared memory for each allowed connection (process slots, lock table sized by max_connections * max_locks_per_transaction, ...) and a high value increases the cost of some operations like the snapshots. A connection pooler should be used when the applications need more connections.";
+	$r{sql_restart} = [ "ALTER SYSTEM SET max_connections = $rec;" ];
+	$r{apply} = 'Restart of PostgreSQL';
+	$r{note} = 'The value is the highest number of connections observed during the period plus ' . (($ACTION_THRESHOLDS{max_connections_margin} - 1) * 100) . '%: check the connection pools sizes of the applications and the batch or maintenance periods not covered by the statistics. On physical replication standby servers max_connections must be greater than or equal to the value of the primary: lower it on the primary first, then on the standby servers. The number of huge pages must be computed again after this change.';
+	$r{evidence} = [ ['Connections', 'cluster-database-connections.html'], ['PostgreSQL settings', 'cluster-settings.html'] ];
+
+	return \%r;
+}
+
+# Check that PostgreSQL uses the huge pages for a large shared memory
+sub action_rule_huge_pages
+{
+	my %r = ('id' => 'huge_pages', 'section' => 'postgresql', 'title' => 'Huge pages');
+
+	my $hp = &action_setting('huge_pages');
+	my $shm = &action_setting_bytes('shared_memory_size');
+	my $need = &action_needed_hugepages();
+	if (!defined $hp || !defined $shm || !defined $need) {
+		$r{status} = 'na';
+		$r{missing} = 'huge_pages, shared_memory_size and shared_memory_size_in_huge_pages (PostgreSQL >= 15)';
+		return \%r;
+	}
+	if ($hp eq 'on') {
+		$r{status} = 'ok';
+		$r{finding} = 'huge_pages is on.';
+		return \%r;
+	}
+	if ($shm < $ACTION_THRESHOLDS{hugepages_min_shm}) {
+		$r{status} = 'ok';
+		$r{finding} = "huge_pages is $hp, shared memory size is " . &pretty_print_size($shm) . '.';
+		return \%r;
+	}
+	$r{status} = 'action';
+	$r{priority} = 'medium';
+	$r{finding} = "huge_pages is <b>$hp</b> with a shared memory of " . &pretty_print_size($shm) . ": with huge pages the shared memory is mapped with less page table entries and less TLB misses.";
+	$r{sql_restart} = [ "ALTER SYSTEM SET huge_pages = 'on';" ];
+	$r{apply} = 'Restart of PostgreSQL, after vm.nr_hugepages has been set';
+	$r{note} = "The huge pages must be reserved first (vm.nr_hugepages, see the kernel actions). With huge_pages = on PostgreSQL does not start if the huge pages can not be allocated, use 'try' to fall back to normal pages.";
+	$r{evidence} = [ ['PostgreSQL settings', 'cluster-settings.html'] ];
+
+	return \%r;
+}
+
+# Check the size of shared_buffers when the cache hit ratio is low
+sub action_rule_shared_buffers
+{
+	my %r = ('id' => 'shared_buffers', 'section' => 'postgresql', 'title' => 'Shared buffers');
+
+	my $sb = &action_setting_bytes('shared_buffers');
+	my $memtotal = &action_meminfo('memtotal');
+	my $hit = $ACTION_FACTS{database}{blks_hit};
+	my $read = $ACTION_FACTS{database}{blks_read};
+	if (!defined $sb || !$memtotal || !defined $hit || !defined $read) {
+		$r{status} = 'na';
+		$r{missing} = 'shared_buffers, MemTotal (sysinfo.txt) and database statistics (pg_stat_database.csv)';
+		return \%r;
+	}
+	my $pct = $sb * 100 / $memtotal;
+	my $ratio = (($hit + $read) > 0) ? $hit * 100 / ($hit + $read) : 100;
+	my $txt = 'shared_buffers is ' . &pretty_print_size($sb) . sprintf(' (%.1f%% of the memory), cache hit ratio %.2f%%', $pct, $ratio);
+	if ($pct >= $ACTION_THRESHOLDS{shared_buffers_min_pct} || $ratio >= $ACTION_THRESHOLDS{cache_hit_ratio}) {
+		$r{status} = 'ok';
+		$r{finding} = "$txt.";
+		return \%r;
+	}
+	my $rec = &action_round_size($memtotal * $ACTION_THRESHOLDS{shared_buffers_pct} / 100);
+	if ($rec <= $sb) {
+		$r{status} = 'ok';
+		$r{finding} = "$txt.";
+		return \%r;
+	}
+	$r{status} = 'action';
+	$r{priority} = 'medium';
+	$r{finding} = "$txt during the period: the blocks not found in shared_buffers are read from the page cache or from the disks.";
+	$r{sql_restart} = [ "ALTER SYSTEM SET shared_buffers = '" . &action_pg_size($rec) . "';" ];
+	$r{apply} = 'Restart of PostgreSQL';
+	$r{note} = "The usual starting value is $ACTION_THRESHOLDS{shared_buffers_pct}% of the memory, check the evolution of the cache hit ratio after the change. The number of huge pages must be computed again after this change.";
+	$r{evidence} = [ ['Cache utilization', 'cluster-database-cache_ratio.html'] ];
+
+	return \%r;
+}
+
+# Check effective_cache_size against the memory of the system
+sub action_rule_effective_cache_size
+{
+	my %r = ('id' => 'effective_cache_size', 'section' => 'postgresql', 'title' => 'Effective cache size');
+
+	my $ecs = &action_setting_bytes('effective_cache_size');
+	my $memtotal = &action_meminfo('memtotal');
+	if (!defined $ecs || !$memtotal) {
+		$r{status} = 'na';
+		$r{missing} = 'effective_cache_size and MemTotal (sysinfo.txt)';
+		return \%r;
+	}
+	my $pct = $ecs * 100 / $memtotal;
+	my $rec = &action_round_size($memtotal * $ACTION_THRESHOLDS{effective_cache_size_pct} / 100);
+	if ($pct >= $ACTION_THRESHOLDS{effective_cache_size_min_pct} || $rec <= $ecs) {
+		$r{status} = 'ok';
+		$r{finding} = 'effective_cache_size is ' . &pretty_print_size($ecs) . sprintf(' (%.1f%% of the memory).', $pct);
+		return \%r;
+	}
+	$r{status} = 'action';
+	$r{priority} = 'low';
+	$r{finding} = 'effective_cache_size is ' . &pretty_print_size($ecs) . sprintf(' (<b>%.1f%%</b> of the memory): ', $pct) . 'the planner underestimates the data cached by shared_buffers and the page cache, which favors sequential scans over index scans.';
+	if (exists $sysinfo{MEMORY_RAW}{'cached'}) {
+		$r{finding} .= ' Page cache at collect start: ' . &pretty_print_size(&action_meminfo('cached')) . '.';
+	}
+	$r{sql_reload} = [ "ALTER SYSTEM SET effective_cache_size = '" . &action_pg_size($rec) . "';" ];
+	$r{apply} = 'Reload of the configuration';
+	$r{note} = 'To be lowered if other services on the host use a large part of the memory.';
+	$r{evidence} = [ ['Memory', 'system-memory.html'], ['SysInfo', 'index.html#info'] ];
+
+	return \%r;
+}
+
+# Check the proportion of checkpoints triggered by the WAL volume
+sub action_rule_checkpoints
+{
+	my %r = ('id' => 'max_wal_size', 'section' => 'postgresql', 'title' => 'Checkpoints');
+
+	my $mws = &action_setting_bytes('max_wal_size');
+	if (!defined $mws || !exists $ACTION_FACTS{bgwriter}) {
+		$r{status} = 'na';
+		$r{missing} = 'max_wal_size and checkpoints statistics (pg_stat_bgwriter.csv)';
+		return \%r;
+	}
+	my $timed = $ACTION_FACTS{bgwriter}{checkpoints_timed} || 0;
+	my $req = $ACTION_FACTS{bgwriter}{checkpoints_req} || 0;
+	my $total = $timed + $req;
+	my $pct = ($total > 0) ? $req * 100 / $total : 0;
+	if ($total < $ACTION_THRESHOLDS{checkpoints_min} || $pct <= $ACTION_THRESHOLDS{checkpoints_req_pct}) {
+		$r{status} = 'ok';
+		$r{finding} = "$timed scheduled and $req requested checkpoints during the period.";
+		return \%r;
+	}
+	$r{status} = 'action';
+	$r{priority} = 'medium';
+	$r{finding} = sprintf("<b>%.1f%%</b> of the checkpoints were requested (%d requested, %d scheduled): they are mostly triggered by the WAL volume reaching max_wal_size (%s) instead of checkpoint_timeout, this increases the writes and the full page images in the WAL.", $pct, $req, $timed, &pretty_print_size($mws));
+	$r{sql_reload} = [ "ALTER SYSTEM SET max_wal_size = '" . &action_pg_size($mws * 2) . "';" ];
+	$r{apply} = 'Reload of the configuration';
+	$r{note} = 'The WAL directory must have enough space for the new max_wal_size (it is a soft limit). Requested checkpoints can also come from manual CHECKPOINT commands or from backups.';
+	$r{evidence} = [ ['Checkpoints', 'cluster-checkpoints.html'] ];
+
+	return \%r;
+}
+
+# Check that the I/O timings are collected
+sub action_rule_track_io_timing
+{
+	my %r = ('id' => 'track_io_timing', 'section' => 'postgresql', 'title' => 'I/O timing');
+
+	my $val = &action_setting('track_io_timing');
+	if (!defined $val) {
+		$r{status} = 'na';
+		$r{missing} = 'track_io_timing';
+		return \%r;
+	}
+	if ($val eq 'on') {
+		$r{status} = 'ok';
+		$r{finding} = 'track_io_timing is on.';
+		return \%r;
+	}
+	$r{status} = 'action';
+	$r{priority} = 'low';
+	$r{finding} = 'track_io_timing is off: the read and write times are not collected in pg_stat_database, pg_stat_io and pg_stat_statements, the I/O latency reports are empty.';
+	$r{sql_reload} = [ "ALTER SYSTEM SET track_io_timing = 'on';" ];
+	$r{apply} = 'Reload of the configuration';
+	$r{note} = 'Check the cost of the timing calls on the server with pg_test_timing first.';
+	$r{evidence} = [ ['PostgreSQL settings', 'cluster-settings.html'] ];
+
+	return \%r;
+}
+
+# Check that the temporary files are logged when they are used
+sub action_rule_log_temp_files
+{
+	my %r = ('id' => 'log_temp_files', 'section' => 'postgresql', 'title' => 'Temporary files logging');
+
+	my $val = &action_setting('log_temp_files');
+	if (!defined $val || !exists $ACTION_FACTS{database}) {
+		$r{status} = 'na';
+		$r{missing} = 'log_temp_files and database statistics (pg_stat_database.csv)';
+		return \%r;
+	}
+	my $nfiles = $ACTION_FACTS{database}{temp_files} || 0;
+	if ($val ne '-1' || $nfiles == 0) {
+		$r{status} = 'ok';
+		$r{finding} = "log_temp_files = $val, $nfiles temporary files during the period.";
+		return \%r;
+	}
+	$r{status} = 'action';
+	$r{priority} = 'low';
+	$r{finding} = "<b>$nfiles</b> temporary files (" . &pretty_print_size($ACTION_FACTS{database}{temp_bytes} || 0) . ') have been created during the period but log_temp_files is -1: the queries creating them are not logged and can not be found to tune them or the work_mem of their sessions.';
+	$r{sql_reload} = [ "ALTER SYSTEM SET log_temp_files = 0;" ];
+	$r{apply} = 'Reload of the configuration';
+	$r{note} = 'Use a size threshold instead of 0 if too many small temporary files are logged.';
+	$r{evidence} = [ ['Temporary files', 'cluster-database-temporary_files.html'] ];
+
+	return \%r;
+}
+
+# Check the I/O settings on non rotational storage
+sub action_rule_ssd
+{
+	my %r = ('id' => 'ssd', 'section' => 'postgresql', 'title' => 'I/O settings for SSD storage');
+
+	my $ssd = &action_all_ssd();
+	my $rpc = &action_setting('random_page_cost');
+	my $eic = &action_setting('effective_io_concurrency');
+	my $mic = &action_setting('maintenance_io_concurrency');
+	if (!defined $ssd || !defined $rpc || !defined $eic) {
+		$r{status} = 'na';
+		$r{missing} = 'devices queue settings (sysinfo.txt), random_page_cost and effective_io_concurrency';
+		return \%r;
+	}
+	if (!$ssd) {
+		$r{status} = 'ok';
+		$r{finding} = 'Some devices are rotational.';
+		return \%r;
+	}
+	my @changes = ();
+	my @txt = ();
+	if ($rpc >= $ACTION_THRESHOLDS{ssd_random_page_cost_max}) {
+		push(@changes, "ALTER SYSTEM SET random_page_cost = $ACTION_THRESHOLDS{ssd_random_page_cost};");
+		push(@txt, "random_page_cost = <b>$rpc</b>");
+	}
+	if ($eic < $ACTION_THRESHOLDS{ssd_io_concurrency_min}) {
+		push(@changes, "ALTER SYSTEM SET effective_io_concurrency = $ACTION_THRESHOLDS{ssd_io_concurrency};");
+		push(@txt, "effective_io_concurrency = <b>$eic</b>");
+	}
+	if (defined $mic && $mic < $ACTION_THRESHOLDS{ssd_io_concurrency_min}) {
+		push(@changes, "ALTER SYSTEM SET maintenance_io_concurrency = $ACTION_THRESHOLDS{ssd_io_concurrency};");
+		push(@txt, "maintenance_io_concurrency = <b>$mic</b>");
+	}
+	if ($#changes < 0) {
+		$r{status} = 'ok';
+		$r{finding} = "Non rotational devices, random_page_cost = $rpc, effective_io_concurrency = $eic" . (defined $mic ? ", maintenance_io_concurrency = $mic." : '.');
+		return \%r;
+	}
+	$r{status} = 'action';
+	$r{priority} = 'low';
+	$r{finding} = 'All the devices are non rotational (SSD) but ' . join(', ', @txt) . (($#txt > 0) ? ' are' : ' is') . ' set for rotational disks: the planner overestimates the cost of the random reads and the prefetching of the bitmap heap scans' . (defined $mic ? ' and of the maintenance operations (VACUUM, ANALYZE)' : '') . ' is limited.';
+	$r{sql_reload} = \@changes;
+	$r{apply} = 'Reload of the configuration';
+	$r{note} = 'The devices seen by the system may be virtual disks: check that the underlying storage is really SSD.';
+	$r{evidence} = [ ['SysInfo', 'index.html#info'], ['PostgreSQL settings', 'cluster-settings.html'] ];
+
+	return \%r;
+}
+
+# Check the sessions idle in transaction
+sub action_rule_idle_in_transaction
+{
+	my %r = ('id' => 'idle_in_transaction_session_timeout', 'section' => 'postgresql', 'title' => 'Sessions idle in transaction');
+
+	my $val = &action_setting('idle_in_transaction_session_timeout');
+	if (!defined $val || !exists $ACTION_FACTS{connections}) {
+		$r{status} = 'na';
+		$r{missing} = 'idle_in_transaction_session_timeout (PostgreSQL >= 9.6) and connections statistics (pg_stat_connections.csv)';
+		return \%r;
+	}
+	my $peak = $ACTION_FACTS{connections}{idle_in_xact_peak} || 0;
+	if ($val ne '0' || $peak < $ACTION_THRESHOLDS{idle_in_xact_min}) {
+		$r{status} = 'ok';
+		$r{finding} = "idle_in_transaction_session_timeout = $val, at most $peak sessions idle in transaction.";
+		return \%r;
+	}
+	$r{status} = 'action';
+	$r{priority} = 'medium';
+	$r{finding} = "Up to <b>$peak</b> sessions idle in transaction (" . &action_date($ACTION_FACTS{connections}{idle_in_xact_peak_time}) . ") and idle_in_transaction_session_timeout is disabled: these sessions keep their locks and their snapshot, which prevents VACUUM from removing the dead tuples.";
+	$r{sql_reload} = [ "ALTER SYSTEM SET idle_in_transaction_session_timeout = '$ACTION_THRESHOLDS{idle_in_xact_timeout}';" ];
+	$r{apply} = 'Reload of the configuration';
+	$r{note} = '<b>To be checked with the applications:</b> the sessions idle in transaction for more than the timeout are terminated. The timeout can be set per database or per role (ALTER DATABASE / ALTER ROLE ... SET) instead.';
+	$r{evidence} = [ ['Connections', 'cluster-database-connections.html'] ];
+
+	return \%r;
+}
+
+# Check the settings waiting for a restart
+sub action_rule_pending_restart
+{
+	my %r = ('id' => 'pending_restart', 'section' => 'postgresql', 'title' => 'Settings pending restart');
+
+	if (!exists $ACTION_FACTS{setting}) {
+		$r{status} = 'na';
+		$r{missing} = 'PostgreSQL settings (pg_settings.csv)';
+		return \%r;
+	}
+	my @pending = sort grep { $ACTION_FACTS{setting}{$_}{pending_restart} eq 't' } keys %{$ACTION_FACTS{setting}};
+	if ($#pending < 0) {
+		$r{status} = 'ok';
+		$r{finding} = 'No setting is waiting for a restart.';
+		return \%r;
+	}
+	$r{status} = 'action';
+	$r{priority} = 'medium';
+	$r{finding} = 'Settings changed in the configuration but not applied until PostgreSQL is restarted: <b>' . join(', ', @pending) . '</b>.';
+	$r{commands} = [ '# restart PostgreSQL: systemctl restart <service> or pg_ctl restart -D $PGDATA' ];
+	$r{apply} = 'Restart of PostgreSQL';
+	$r{evidence} = [ ['PostgreSQL settings', 'cluster-settings.html'] ];
+
+	return \%r;
+}
+
+# Check that the data checksums are enabled
+sub action_rule_data_checksums
+{
+	my %r = ('id' => 'data_checksums', 'section' => 'postgresql', 'title' => 'Data checksums');
+
+	my $val = &action_setting('data_checksums');
+	if (!defined $val) {
+		$r{status} = 'na';
+		$r{missing} = 'data_checksums';
+		return \%r;
+	}
+	if ($val eq 'on') {
+		$r{status} = 'ok';
+		$r{finding} = 'Data checksums are enabled.';
+		return \%r;
+	}
+	$r{status} = 'action';
+	$r{priority} = 'low';
+	$r{finding} = 'Data checksums are disabled: a corruption of the data files by the storage is not detected when the pages are read.';
+	my ($major) = split(/\./, $sysinfo{PGVERSION}{major} || '');
+	if ($major && $major < 12) {
+		$r{commands} = [ '# pg_checksums --enable is available since PostgreSQL 12, before: initdb --data-checksums and dump/restore' ];
+		$r{apply} = 'New cluster';
+	} else {
+		$r{commands} = [ 'pg_checksums --enable --progress -D $PGDATA' ];
+		$r{apply} = 'PostgreSQL stopped';
+	}
+	$r{note} = 'pg_checksums rewrites all the data files with the server stopped, the duration depends on the size of the cluster. The standby servers must be processed too or rebuilt from the primary.';
+	$r{evidence} = [ ['PostgreSQL settings', 'cluster-settings.html'] ];
+
+	return \%r;
+}
+
 # List of the rules of the Actions report, in display order
 sub action_rules
 {
@@ -10468,6 +10935,17 @@ sub action_rules
 		\&action_rule_iosched,
 		\&action_rule_nofile,
 		\&action_rule_psi,
+		\&action_rule_max_connections,
+		\&action_rule_huge_pages,
+		\&action_rule_shared_buffers,
+		\&action_rule_effective_cache_size,
+		\&action_rule_checkpoints,
+		\&action_rule_ssd,
+		\&action_rule_idle_in_transaction,
+		\&action_rule_track_io_timing,
+		\&action_rule_log_temp_files,
+		\&action_rule_pending_restart,
+		\&action_rule_data_checksums,
 	);
 }
 
@@ -10512,7 +10990,8 @@ sub action_script
 	my @sysctl = map { @{$_->{sysctl}} } grep { exists $_->{sysctl} } @actions;
 	my @runtime = map { @{$_->{runtime}} } grep { exists $_->{runtime} } @actions;
 	my @boot = map { @{$_->{boot}} } grep { exists $_->{boot} } @actions;
-	my @cmds = map { @{$_->{commands}} } grep { exists $_->{commands} } @actions;
+	my @cmds = map { @{$_->{commands}} } grep { exists $_->{commands} && $_->{section} eq 'kernel' } @actions;
+	my @pgcmds = map { ("# $_->{title}: $_->{apply}", @{$_->{commands}}) } grep { exists $_->{commands} && $_->{section} eq 'postgresql' } @actions;
 	my @reload = map { @{$_->{sql_reload}} } grep { exists $_->{sql_reload} } @actions;
 	my @restart = map { @{$_->{sql_restart}} } grep { exists $_->{sql_restart} } @actions;
 
@@ -10533,9 +11012,14 @@ sub action_script
 			push(@lines, &action_boot_commands(@boot));
 		}
 	}
+	if ($#pgcmds >= 0)
+	{
+		push(@lines, '#', '# PostgreSQL server (as the postgres user)', '#');
+		push(@lines, @pgcmds);
+	}
 	if ($#reload >= 0 || $#restart >= 0)
 	{
-		push(@lines, '#', '# PostgreSQL (as superuser, with psql)', '#');
+		push(@lines, '--', '-- PostgreSQL (as superuser, with psql)', '--');
 		if ($#reload >= 0) {
 			push(@lines, @reload, 'SELECT pg_reload_conf();');
 		}
@@ -10579,6 +11063,13 @@ sub write_actions_report
 			$period .= " <b>The period is shorter than $ACTION_THRESHOLDS{min_period_hours} hours, it may not be representative of the workload.</b>";
 		}
 	}
+	my %sections = ('kernel' => 'Kernel', 'postgresql' => 'PostgreSQL');
+	my $skipped = '';
+	foreach my $s ('kernel', 'postgresql') {
+		if (!grep { $_->{section} eq $s && $_->{status} ne 'na' } @results) {
+			$skipped .= "<p>No $sections{$s} check could be evaluated: " . (($s eq 'kernel') ? 'the system information (sysinfo.txt) has not been collected.' : 'the PostgreSQL statistics have not been collected.') . "</p>";
+		}
+	}
 	$fh->print(qq{
       <div id="actions"><br><br><br><br></div>
 	<div class="row">
@@ -10587,6 +11078,7 @@ sub write_actions_report
               <div class="panel-heading">
 		<h2>Actions</h2>
 		<p>Tuning commands for the kernel and PostgreSQL built from the collected statistics and from the usual PostgreSQL recommendations. $period</p>
+		$skipped
 		<p>These commands are suggestions: review each of them according to the context (workload, hardware, other services on the host) before applying it, and test the changes before applying them in production.</p>
               </div>
               </div>
@@ -10594,11 +11086,11 @@ sub write_actions_report
 	</div>
 });
 
-	my %sections = ('kernel' => 'Kernel', 'postgresql' => 'PostgreSQL');
 	foreach my $s ('kernel', 'postgresql')
 	{
 		my @sres = grep { $_->{section} eq $s } @results;
-		next if ($#sres < 0);
+		# Section without any check evaluated
+		next if (!grep { $_->{status} ne 'na' } @sres);
 		my @act = sort { $prio{$a->{priority}} <=> $prio{$b->{priority}} } grep { $_->{status} eq 'action' } @sres;
 		my @ok = grep { $_->{status} eq 'ok' } @sres;
 		my @na = grep { $_->{status} eq 'na' } @sres;
@@ -10673,6 +11165,7 @@ sub write_actions_report
 	}
 
 	my @script = &action_script(@results);
+	$ACTION_COUNT{script} = $#script + 1;
 	if ($#script >= 0)
 	{
 		my $txt = join("\n", map { &action_html_escape($_) } @script);
@@ -11734,11 +12227,15 @@ $kernel_menu                  <li class="divider"></li>
               <li id="menu-actions" class="dropdown">
                 <a href="#" class="dropdown-toggle" data-toggle="dropdown">Actions <b class="caret"></b></a>
                 <ul class="dropdown-menu">
-                  <li id="menu-actions-kernel"><a href="actions.html#actions-kernel">Kernel</a></li>
-                  <li id="menu-actions-postgresql"><a href="actions.html#actions-postgresql">PostgreSQL</a></li>
-                  <li class="divider"></li>
+};
+		$menu_str .= qq{                  <li id="menu-actions-kernel"><a href="actions.html#actions-kernel">Kernel</a></li>
+} if (exists $ACTION_COUNT{kernel});
+		$menu_str .= qq{                  <li id="menu-actions-postgresql"><a href="actions.html#actions-postgresql">PostgreSQL</a></li>
+} if (exists $ACTION_COUNT{postgresql});
+		$menu_str .= qq{                  <li class="divider"></li>
                   <li id="menu-actions-script"><a href="actions.html#actions-script">All commands</a></li>
-                </ul>
+} if ($ACTION_COUNT{script});
+		$menu_str .= qq{                </ul>
               </li>
 };
 	}

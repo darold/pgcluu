@@ -9,6 +9,8 @@
 # statistics computed as deltas.
 # The pg_stat_io reports keep the last raw values in the cache and have no
 # such difference.
+# The Actions page uses the same deltas (temporary files, checkpoints, cache
+# hit ratio) and has the same difference.
 #------------------------------------------------------------------------------
 use strict;
 use warnings;
@@ -32,6 +34,7 @@ my %KNOWN_DIFF = map { $_ => 1 } qw(
 	database-conflict-postgres.html database-conn-postgres.html
 	database-io-postgres.html database-lock-postgres.html database-postgres.html
 	database-tmpf-postgres.html database-tx-postgres.html
+	actions.html
 );
 my $fixture = 'pg18';
 my $src = fixture_dir($fixture);
