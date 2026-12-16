@@ -1,4 +1,28 @@
 {
+   "actions.html" : {
+      "graphs" : [],
+      "notices" : [],
+      "rows" : [
+         "Check | Finding",
+         "Dirty page cache limits | vm.dirty_background_ratio = 10% allows about 399.93 MB of dirty page cache.",
+         "Huge pages for the shared memory | Shared memory size is 27.00 MB, huge pages are not needed below 4.00 GB.",
+         "I/O scheduler | No non rotational device uses the bfq or cfq I/O scheduler.",
+         "Low | Memory overcommit | vm.overcommit_memory is 0 (heuristic overcommit): when the memory is exhausted the OOM killer is invoked and may kill a PostgreSQL backend, the postmaster then restarts all the processes (crash recovery). With strict accounting, an allocation fails with an out of memory error in the session instead. Committed memory: 1.09 GB (at collect start), with vm.overcommit_ratio = 80 the commit limit would be 3.12 GB.To be checked according to the context. With strict overcommit accounting the limit applies to all the processes of the host (other services, agents, JVM, ...) and the allocations that exceed it fail. Apply it after PostgreSQL has been restarted with the huge pages, they are excluded from the commit limit. After the change, check that Committed_AS stays far from CommitLimit on the memory workload report.See: SysInfo | sysctl -w vm.overcommit_memory=2 sysctl -w vm.overcommit_ratio=80 # and in /etc/sysctl.d/99-pgcluu.conf: # vm.overcommit_memory = 2 # vm.overcommit_ratio = 80 | sysctl, immediately",
+         "Low | Scheduler autogroup | kernel.sched_autogroup_enabled is 1: the CPU time is shared between sessions (process groups) instead of processes, this is designed for desktop systems and is not fair for the PostgreSQL backends on a server.See: SysInfo | sysctl -w kernel.sched_autogroup_enabled=0 # and in /etc/sysctl.d/99-pgcluu.conf: # kernel.sched_autogroup_enabled = 0 | sysctl, immediately",
+         "Memory reclaim watermarks | No direct memory reclaim (allocstall) during the period.",
+         "NUMA zone reclaim | 1 NUMA node(s), vm.zone_reclaim_mode is 0.",
+         "Open files limit | The open files limit of the postmaster (1024) is above max_files_per_process (1000).",
+         "Pressure stall information | Pressure stall information is collected.",
+         "Priority | Action | Finding | Commands | Apply",
+         "Swappiness | No swap space configured.",
+         "Transparent Huge Pages | Transparent Huge Pages mode is madvise."
+      ],
+      "titles" : [
+         "Actions",
+         "Kernel actions",
+         "All commands"
+      ]
+   },
    "cluster-archive.html" : {
       "graphs" : [
          {

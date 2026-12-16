@@ -595,6 +595,9 @@ options:
                              uses the standard system activity daily data file.
   --charset                  used to set the HTML charset to be used.
                              Default: utf-8.
+  --disable-actions          do not generate the Actions report: tuning commands
+                             for the kernel and PostgreSQL based on the
+                             collected statistics.
   --retention NDAYS          number of rolling days to keep in report directory.
                              Default is to store indefinitely.
   --help                     print usage
@@ -634,6 +637,31 @@ of retention days used for the reports:
 
 A static report will be built for each day or hour following the rotation
 used with pgcluu_collectd.
+
+=head2 Actions report
+
+The static report has an Actions menu listing the tuning commands to apply on
+the kernel and on PostgreSQL, built from the collected statistics and from the
+usual PostgreSQL recommendations. For each recommended change the page shows
+its priority, what has been observed, the commands to apply it and how it is
+applied (immediately, reload, restart or reboot). The checks that need no
+action and the checks that could not be evaluated, with the missing data, are
+listed too. The last section groups all the commands: kernel parameters into
+/etc/sysctl.d/99-pgcluu.conf, kernel command line parameters and ALTER SYSTEM
+commands.
+
+The kernel checks are: Transparent Huge Pages, huge pages for the shared
+memory, memory overcommit, memory reclaim watermarks, dirty page cache limits,
+swappiness, NUMA zone reclaim, scheduler autogroup, I/O scheduler of the non
+rotational devices, open files limit of the postmaster and pressure stall
+information. They use the system information (sysinfo.txt), the kernel
+statistics (kernel_stats.csv), the sar statistics and the PostgreSQL settings.
+
+The commands are suggestions: review each of them according to the context
+(workload, hardware, other services on the host) and test them before applying
+them in production. When the statistics cover less than 24 hours the page warns
+that they may not be representative of the workload. Use the --disable-actions
+option to not generate this report.
 
 =head2 Dynamic reports (CGI)
 

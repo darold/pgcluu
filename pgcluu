@@ -33,6 +33,7 @@ my $CONFIG_FILE     = "/usr/local/etc/pgcluu.conf";
 my $OUTPUT_DIR      = '';
 my $SADF_PROG       = '/usr/bin/sadf';
 my $DISABLE_SAR     = 0;
+my $DISABLE_ACTIONS = 0;
 my $HTML            = '';
 my $NO_TB_STAT      = 0;
 my @INCLUDE_DB      = ();
@@ -82,6 +83,33 @@ my %RELKIND = (
 	't' => 'toast tables'
 );
 my $TOP_STAT       = 10;
+
+# Facts kept for the Actions report (tuning commands), never saved in
+# incremental mode, they are built at report generation time
+our %ACTION_FACTS = ();
+# Number of recommended changes per section of the Actions report
+our %ACTION_COUNT = ();
+# Thresholds and values used by the rules of the Actions report
+our %ACTION_THRESHOLDS = (
+	# Collect duration (hours) under which the period is said to be short
+	'min_period_hours' => 24,
+	# Shared memory size from which huge pages are recommended
+	'hugepages_min_shm' => 4 * 1024**3,
+	# Dirty page cache allowed by vm.dirty_background_ratio from which
+	# the dirty limits are recommended to be set in bytes, and values
+	'dirty_background_max' => 1024**3,
+	'dirty_background_bytes' => 256 * 1024**2,
+	'dirty_bytes' => 1024**3,
+	# Recommended vm.watermark_scale_factor
+	'watermark_scale_factor' => 200,
+	# Strict overcommit: minimum and maximum vm.overcommit_ratio and margin
+	# applied to the highest committed memory observed
+	'overcommit_ratio_min' => 80,
+	'overcommit_ratio_max' => 95,
+	'overcommit_margin' => 1.2,
+	# Recommended vm.swappiness when a swap space is configured
+	'swappiness' => 1,
+);
 
 # Global variables that need to be saved in incremental mode
 our %OVERALL_STATS   = ();
@@ -1699,6 +1727,7 @@ GetOptions(
 	"s|sadf=s"           => \$SADF_PROG,
 	"r|reverse-date"     => \$REVERT_DATE,
 	"S|disable-sar!"     => \$DISABLE_SAR,
+	"disable-actions!"   => \$DISABLE_ACTIONS,
 	"t|with-table=s"     => \@tbs_opts,
 	"T|no-table!"        => \$NO_TB_STAT,
 	"v|verbose!"         => \$DEBUG,
@@ -1910,6 +1939,7 @@ foreach (my $dx = 0; $dx <= $#WORK_DIRS; $dx++)
 
 	# Look at system information
 	&read_sysinfo($in_dir);
+	%ACTION_FACTS = ();
 
 	# Set default sysstat file to read (binary or text format)
 	# an extract the disk devices and network interfaces list
@@ -2219,6 +2249,10 @@ foreach (my $dx = 0; $dx <= $#WORK_DIRS; $dx++)
 
 		if ($OUTPUT_DIR) {
 
+			# Generate the tuning actions page, must be done before
+			# generate_html_index() that formats %OVERALL_STATS
+			&write_actions_report($in_dir, $src_base) if (!$DISABLE_ACTIONS);
+
 			# Generate main index
 			&generate_html_index($in_dir, $src_base);
 			my $menu = &generate_html_menu($in_dir, $OUTPUT_DIR);
@@ -2334,6 +2368,9 @@ options:
                              uses the standard system activity daily data file.
   --charset                  used to set the HTML charset to be used.
                              Default: utf-8.
+  --disable-actions          do not generate the Actions report: tuning commands
+                             for the kernel and PostgreSQL based on the
+                             collected statistics.
   --retention NDAYS          number of rolling days to keep in report directory.
                              Default is to store indefinitely.
   --help                     print usage
@@ -2841,6 +2878,9 @@ sub compute_postgresql_report
 	$fctname =~ s/\./_/g;
 
 	print "DEBUG: creating reports from statistics $fctname\n" if ($DEBUG);
+	# Keep what the Actions report needs, the report functions clear the
+	# statistics from memory
+	&collect_action_facts($fctname) if (!$DISABLE_ACTIONS);
 	$fctname .= '_report';
 	$fctname->($src_base, %data_info);
 }
@@ -9808,6 +9848,857 @@ sub html_footer
 
 }
 
+####
+# Actions report
+#
+# List of the tuning commands to apply on the kernel and on PostgreSQL,
+# built from the collected statistics. The facts used by the rules are
+# kept in %ACTION_FACTS while the statistics are still in memory (the
+# report functions clear them), see collect_action_facts(). The rules
+# are evaluated when all reports are built, the result is written in
+# actions.html by write_actions_report().
+#
+# Each rule returns a hash reference:
+#   id, section (kernel or postgresql), title
+#   status:   action (a change is recommended), ok (checked, nothing to
+#             do) or na (not evaluated, data is missing)
+#   priority: high, medium or low (status action only)
+#   finding:  what was observed (HTML)
+#   missing:  data needed by the rule (status na)
+#   sysctl:   ordered list of [ parameter, value ] for /etc/sysctl.d
+#   runtime:  shell commands to apply the change immediately
+#   boot:     kernel command line parameters
+#   commands: other shell commands
+#   sql_reload / sql_restart: ALTER SYSTEM commands
+#   apply:    how the change is applied
+#   note:     what must be checked before applying the change
+#   evidence: list of [ label, report page ]
+####
+
+# Keep the data needed by the Actions report before the statistics are
+# removed from memory by the report function $name.
+sub collect_action_facts
+{
+	my $name = shift;
+
+	if ($name eq 'pg_settings')
+	{
+		foreach my $lbl (keys %all_settings)
+		{
+			foreach my $set (keys %{$all_settings{$lbl}})
+			{
+				$ACTION_FACTS{setting}{$set} = {
+					'value' => $all_settings{$lbl}{$set}{value},
+					'unit' => $all_settings{$lbl}{$set}{unit} || '',
+					'pending_restart' => $all_settings{$lbl}{$set}{pending_restart} || ''
+				};
+			}
+		}
+	}
+	elsif ($name eq 'kernel_stats')
+	{
+		foreach my $t (keys %kernel_stats)
+		{
+			next if (!$kernel_stats{$t}{interval});
+			&action_period($t);
+			foreach my $k (keys %{$kernel_stats{$t}})
+			{
+				next if ($k eq 'interval');
+				$ACTION_FACTS{kernel}{$k} += $kernel_stats{$t}{$k};
+			}
+		}
+	}
+}
+
+# Store the first and last timestamps of the statistics used by the rules
+sub action_period
+{
+	my $t = shift;
+
+	$ACTION_FACTS{begin} = $t if (!$ACTION_FACTS{begin} || $t < $ACTION_FACTS{begin});
+	$ACTION_FACTS{end} = $t if (!$ACTION_FACTS{end} || $t > $ACTION_FACTS{end});
+}
+
+# Return the value of a PostgreSQL setting or undef
+sub action_setting
+{
+	my $name = shift;
+
+	return undef if (!exists $ACTION_FACTS{setting}{$name});
+	return $ACTION_FACTS{setting}{$name}{value};
+}
+
+# Return the value of a memory or size PostgreSQL setting in bytes or undef
+sub action_setting_bytes
+{
+	my $name = shift;
+
+	my $val = &action_setting($name);
+	return undef if (!defined $val || $val !~ /^-?\d+(\.\d+)?$/);
+	my $unit = $ACTION_FACTS{setting}{$name}{unit};
+	my %mult = ('B' => 1, 'kB' => 1024, 'MB' => 1024**2, 'GB' => 1024**3, 'TB' => 1024**4);
+	if ($unit =~ /^(\d*)(B|kB|MB|GB|TB)$/) {
+		return $val * ($1 || 1) * $mult{$2};
+	}
+	return $val;
+}
+
+# Return a value from the [MEMORY] section of sysinfo.txt in bytes (or
+# in number of pages for the HugePages_* lines) or undef.
+sub action_meminfo
+{
+	my $name = lc(shift);
+
+	return undef if (!exists $sysinfo{MEMORY_RAW}{$name});
+	return $sysinfo{MEMORY_RAW}{$name} if ($name =~ /^hugepages_/);
+	return $sysinfo{MEMORY_RAW}{$name} * 1024;
+}
+
+# Return the sum of the deltas of a kernel_stats.csv counter or undef
+sub action_kernel_counter
+{
+	my $name = shift;
+
+	return undef if (!exists $ACTION_FACTS{kernel} || !exists $ACTION_FACTS{kernel}{$name});
+	return $ACTION_FACTS{kernel}{$name};
+}
+
+# Return the value of a limit of the postmaster process from sysinfo.txt
+sub action_postmaster_limit
+{
+	my $name = shift;
+
+	return undef if (ref($sysinfo{POSTMASTER}) ne 'ARRAY');
+	foreach my $l (@{$sysinfo{POSTMASTER}}) {
+		return $l->[1] if ($l->[0] eq $name);
+	}
+	return undef;
+}
+
+# Format a size in bytes for a PostgreSQL setting: the largest unit
+# giving an integer value.
+sub action_pg_size
+{
+	my $bytes = shift;
+
+	foreach my $u (['TB', 1024**4], ['GB', 1024**3], ['MB', 1024**2], ['kB', 1024]) {
+		return ($bytes / $u->[1]) . $u->[0] if ($bytes >= $u->[1] && ($bytes % $u->[1]) == 0);
+	}
+	return $bytes . 'B';
+}
+
+# Commands to add parameters to the kernel command line following the
+# Linux distribution.
+sub action_boot_commands
+{
+	my @args = @_;
+
+	return () if ($#args < 0);
+	my $args = join(' ', @args);
+	my $os = lc(join(' ', map { $sysinfo{RELEASE}{$_} || '' } ('id', 'id_like', 'distrib_id', 'name')));
+	if ($os =~ /rhel|fedora|centos|rocky|almalinux|red hat|ol\b|oracle/) {
+		return ("grubby --update-kernel=ALL --args=\"$args\"");
+	} elsif ($os =~ /debian|ubuntu/) {
+		return ("sed -i 's/^GRUB_CMDLINE_LINUX_DEFAULT=\"/&$args /' /etc/default/grub", "update-grub");
+	}
+	return ("# add \"$args\" to the kernel command line in the boot loader configuration");
+}
+
+# Return the number of huge pages needed by the PostgreSQL shared memory or
+# undef when it is unknown (PostgreSQL < 15 or huge pages not supported).
+sub action_needed_hugepages
+{
+	my $need = &action_setting('shared_memory_size_in_huge_pages');
+	return undef if (!defined $need || $need !~ /^\d+$/ || $need <= 0);
+	return $need;
+}
+
+# Check the system-wide Transparent Huge Pages mode
+sub action_rule_thp
+{
+	my %r = ('id' => 'thp', 'section' => 'kernel', 'title' => 'Transparent Huge Pages');
+
+	my $thp = $sysinfo{SYSTEM}{'/sys/kernel/mm/transparent_hugepage/enabled'};
+	if (!defined $thp || $thp !~ /\[(\w+)\]/) {
+		$r{status} = 'na';
+		$r{missing} = 'Transparent Huge Pages mode (SYSTEM section of sysinfo.txt)';
+		return \%r;
+	}
+	my $mode = $1;
+	if ($mode ne 'always') {
+		$r{status} = 'ok';
+		$r{finding} = "Transparent Huge Pages mode is <b>$mode</b>.";
+		return \%r;
+	}
+
+	$r{status} = 'action';
+	$r{priority} = 'medium';
+	$r{finding} = "Transparent Huge Pages are enabled for all processes (<b>[always]</b>): the private memory of the backends is backed by huge pages at page fault time, this leads to latency spikes on memory compaction and to memory bloat. It is usually recommended to disable THP on PostgreSQL servers.";
+	my $fallback = &action_kernel_counter('host|thp_fault_fallback');
+	my $alloc = &action_kernel_counter('host|thp_fault_alloc');
+	my $cstall = &action_kernel_counter('host|compact_stall');
+	my $cfail = &action_kernel_counter('host|compact_fail');
+	if (defined $fallback && defined $alloc) {
+		$r{finding} .= " During the period: $alloc huge pages allocated at page fault and $fallback fallbacks to normal pages";
+		$r{finding} .= ", $cstall memory compaction stalls ($cfail failed)" if (defined $cstall && defined $cfail);
+		$r{finding} .= '.';
+		$r{priority} = 'high' if ($fallback > $alloc || ($cstall || 0) > 0);
+	}
+	$r{runtime} = [
+		'echo never > /sys/kernel/mm/transparent_hugepage/enabled',
+		'echo never > /sys/kernel/mm/transparent_hugepage/defrag'
+	];
+	$r{boot} = [ 'transparent_hugepage=never' ];
+	$r{apply} = 'Immediately, made persistent by the kernel command line at next reboot';
+	$r{evidence} = [ ['Kernel memory events', 'kernel-events.html'] ];
+
+	return \%r;
+}
+
+# Check that huge pages are reserved for the PostgreSQL shared memory
+sub action_rule_hugepages
+{
+	my %r = ('id' => 'nr_hugepages', 'section' => 'kernel', 'title' => 'Huge pages for the shared memory');
+
+	my $shm = &action_setting_bytes('shared_memory_size');
+	my $need = &action_needed_hugepages();
+	my $nr = $sysinfo{SYSTEM}{'vm.nr_hugepages'};
+	my $hpsize = &action_meminfo('hugepagesize');
+	if (!defined $shm || !defined $need || !defined $nr || !$hpsize) {
+		$r{status} = 'na';
+		$r{missing} = 'shared_memory_size and shared_memory_size_in_huge_pages (PostgreSQL >= 15), vm.nr_hugepages and Hugepagesize (sysinfo.txt)';
+		return \%r;
+	}
+	my $memtotal = &action_meminfo('memtotal');
+	if ($shm < $ACTION_THRESHOLDS{hugepages_min_shm}) {
+		$r{status} = 'ok';
+		$r{finding} = 'Shared memory size is ' . &pretty_print_size($shm) . ', huge pages are not needed below ' . &pretty_print_size($ACTION_THRESHOLDS{hugepages_min_shm}) . '.';
+		return \%r;
+	}
+	if ($nr >= $need) {
+		$r{status} = 'ok';
+		$r{finding} = "vm.nr_hugepages ($nr) covers the PostgreSQL shared memory ($need huge pages).";
+		return \%r;
+	}
+	if ($memtotal && ($need * $hpsize) > $memtotal * 0.75) {
+		$r{status} = 'ok';
+		$r{finding} = "The PostgreSQL shared memory needs $need huge pages, more than 75% of the system memory, no automatic recommendation.";
+		return \%r;
+	}
+
+	$r{status} = 'action';
+	$r{priority} = 'medium';
+	$r{finding} = 'PostgreSQL shared memory size is ' . &pretty_print_size($shm) . " (<b>$need</b> huge pages of " . &pretty_print_size($hpsize) . ") but vm.nr_hugepages is $nr.";
+	my $pt = &action_meminfo('pagetables');
+	if (defined $pt) {
+		$r{finding} .= ' Page tables use ' . &pretty_print_size($pt) . ' of memory, huge pages reduce the size of the page tables of the backends mapping the shared memory.';
+		$r{priority} = 'high' if ($pt > $shm * 0.10);
+	}
+	$r{sysctl} = [ ['vm.nr_hugepages', $need] ];
+	$r{apply} = 'sysctl, used by PostgreSQL at next restart with huge_pages = on';
+	$r{note} = 'The number of huge pages must be computed again after any change of the shared memory settings (shared_buffers, max_connections, ...), with the server stopped: <code>postgres -D $PGDATA -C shared_memory_size_in_huge_pages</code>. The reserved memory is no more available to the page cache or to the processes. A reboot may be needed when the memory is too fragmented to allocate all the huge pages.';
+	$r{evidence} = [ ['SysInfo', 'index.html#info'], ['PostgreSQL settings', 'cluster-settings.html'] ];
+
+	return \%r;
+}
+
+# Check that the scheduler autogroup feature is disabled
+sub action_rule_autogroup
+{
+	my %r = ('id' => 'sched_autogroup', 'section' => 'kernel', 'title' => 'Scheduler autogroup');
+
+	my $val = $sysinfo{SYSTEM}{'kernel.sched_autogroup_enabled'};
+	if (!defined $val) {
+		$r{status} = 'na';
+		$r{missing} = 'kernel.sched_autogroup_enabled (SYSTEM section of sysinfo.txt)';
+		return \%r;
+	}
+	if ($val == 0) {
+		$r{status} = 'ok';
+		$r{finding} = 'kernel.sched_autogroup_enabled is 0.';
+		return \%r;
+	}
+	$r{status} = 'action';
+	$r{priority} = 'low';
+	$r{finding} = 'kernel.sched_autogroup_enabled is 1: the CPU time is shared between sessions (process groups) instead of processes, this is designed for desktop systems and is not fair for the PostgreSQL backends on a server.';
+	$r{sysctl} = [ ['kernel.sched_autogroup_enabled', 0] ];
+	$r{apply} = 'sysctl, immediately';
+	$r{evidence} = [ ['SysInfo', 'index.html#info'] ];
+
+	return \%r;
+}
+
+# Check the free memory watermarks when processes had to reclaim memory
+sub action_rule_watermark
+{
+	my %r = ('id' => 'watermark_scale_factor', 'section' => 'kernel', 'title' => 'Memory reclaim watermarks');
+
+	my $val = $sysinfo{SYSTEM}{'vm.watermark_scale_factor'};
+	my $stall = &action_kernel_counter('host|allocstall');
+	if (!defined $val || !defined $stall) {
+		$r{status} = 'na';
+		$r{missing} = 'vm.watermark_scale_factor (sysinfo.txt) and allocstall counter (kernel_stats.csv)';
+		return \%r;
+	}
+	if ($stall == 0) {
+		$r{status} = 'ok';
+		$r{finding} = 'No direct memory reclaim (allocstall) during the period.';
+		return \%r;
+	}
+	if ($val >= $ACTION_THRESHOLDS{watermark_scale_factor}) {
+		$r{status} = 'ok';
+		$r{finding} = "$stall direct memory reclaims (allocstall) during the period but vm.watermark_scale_factor is already $val.";
+		return \%r;
+	}
+	$r{status} = 'action';
+	$r{priority} = 'medium';
+	$r{finding} = "<b>$stall</b> direct memory reclaims (allocstall) during the period: processes, including the PostgreSQL backends, had to free memory themselves before allocating, which stalls them. vm.watermark_scale_factor is $val, increasing it makes kswapd start reclaiming memory earlier in the background.";
+	$r{sysctl} = [ ['vm.watermark_scale_factor', $ACTION_THRESHOLDS{watermark_scale_factor}] ];
+	$r{apply} = 'sysctl, immediately';
+	$r{note} = 'With a value of ' . $ACTION_THRESHOLDS{watermark_scale_factor} . ', kswapd keeps about ' . ($ACTION_THRESHOLDS{watermark_scale_factor}/100) . '% of the memory free.';
+	$r{evidence} = [ ['Kernel memory events', 'kernel-events.html'] ];
+
+	return \%r;
+}
+
+# Check the dirty page cache limits
+sub action_rule_dirty
+{
+	my %r = ('id' => 'dirty', 'section' => 'kernel', 'title' => 'Dirty page cache limits');
+
+	my $bg_bytes = $sysinfo{SYSTEM}{'vm.dirty_background_bytes'};
+	my $bg_ratio = $sysinfo{SYSTEM}{'vm.dirty_background_ratio'};
+	my $ratio = $sysinfo{SYSTEM}{'vm.dirty_ratio'};
+	my $dbytes = $sysinfo{SYSTEM}{'vm.dirty_bytes'};
+	my $memtotal = &action_meminfo('memtotal');
+	if (!defined $bg_bytes || !defined $bg_ratio || !defined $ratio || !$memtotal) {
+		$r{status} = 'na';
+		$r{missing} = 'vm.dirty_* parameters and MemTotal (sysinfo.txt)';
+		return \%r;
+	}
+	if ($bg_bytes > 0) {
+		$r{status} = 'ok';
+		$r{finding} = 'vm.dirty_background_bytes is set to ' . &pretty_print_size($bg_bytes) . '.';
+		return \%r;
+	}
+	my $bg = int($memtotal * $bg_ratio / 100);
+	if ($bg <= $ACTION_THRESHOLDS{dirty_background_max}) {
+		$r{status} = 'ok';
+		$r{finding} = "vm.dirty_background_ratio = $bg_ratio% allows about " . &pretty_print_size($bg) . ' of dirty page cache.';
+		return \%r;
+	}
+	$r{status} = 'action';
+	$r{priority} = 'medium';
+	$r{finding} = "vm.dirty_background_ratio = $bg_ratio% and vm.dirty_ratio = $ratio% allow about <b>" . &pretty_print_size($bg) . '</b> of dirty page cache before the background writeback starts and about ' . &pretty_print_size(int($memtotal * $ratio / 100)) . ' before the writers are blocked (computed on the total memory). PostgreSQL writes (checkpoints, bulk loads) accumulate in the page cache and are flushed in large bursts at fsync time.';
+	if (exists $OVERALL_STATS{'system'}{'kbdirty'} && $OVERALL_STATS{'system'}{'kbdirty'}[1]) {
+		$r{finding} .= ' Maximum dirty memory observed: ' . &pretty_print_size($OVERALL_STATS{'system'}{'kbdirty'}[1]) . '.';
+	}
+	$r{sysctl} = [
+		['vm.dirty_background_bytes', $ACTION_THRESHOLDS{dirty_background_bytes}],
+		['vm.dirty_bytes', $ACTION_THRESHOLDS{dirty_bytes}]
+	];
+	$r{apply} = 'sysctl, immediately';
+	$r{note} = 'Setting the *_bytes parameters disables the *_ratio ones. The values must be adapted to the write throughput and to the write cache of the storage.';
+	$r{evidence} = [ ['Dirty pages', 'system-dirty.html'], ['SysInfo', 'index.html#info'] ];
+
+	return \%r;
+}
+
+# Check the swappiness when a swap space is configured
+sub action_rule_swappiness
+{
+	my %r = ('id' => 'swappiness', 'section' => 'kernel', 'title' => 'Swappiness');
+
+	my $val = $sysinfo{SYSTEM}{'vm.swappiness'};
+	my $swap = &action_meminfo('swaptotal');
+	if (!defined $val || !defined $swap) {
+		$r{status} = 'na';
+		$r{missing} = 'vm.swappiness and SwapTotal (sysinfo.txt)';
+		return \%r;
+	}
+	if ($swap == 0) {
+		$r{status} = 'ok';
+		$r{finding} = 'No swap space configured.';
+		return \%r;
+	}
+	if ($val <= 10) {
+		$r{status} = 'ok';
+		$r{finding} = "vm.swappiness is $val.";
+		return \%r;
+	}
+	$r{status} = 'action';
+	$r{priority} = 'low';
+	$r{finding} = "vm.swappiness is $val with " . &pretty_print_size($swap) . ' of swap: the kernel may swap out the memory of idle backends instead of reclaiming page cache.';
+	if (exists $OVERALL_STATS{'system'}{'pswpout'} && $OVERALL_STATS{'system'}{'pswpout'}[1]) {
+		$r{finding} .= ' Maximum swap out rate observed: ' . $OVERALL_STATS{'system'}{'pswpout'}[1] . ' pages/s.';
+		$r{priority} = 'medium';
+	}
+	$r{sysctl} = [ ['vm.swappiness', $ACTION_THRESHOLDS{swappiness}] ];
+	$r{apply} = 'sysctl, immediately';
+	$r{evidence} = [ ['Swap', 'system-swap.html'] ];
+
+	return \%r;
+}
+
+# Check the memory overcommit policy
+sub action_rule_overcommit
+{
+	my %r = ('id' => 'overcommit', 'section' => 'kernel', 'title' => 'Memory overcommit');
+
+	my $mode = $sysinfo{SYSTEM}{'vm.overcommit_memory'};
+	my $cur_ratio = $sysinfo{SYSTEM}{'vm.overcommit_ratio'};
+	my $memtotal = &action_meminfo('memtotal');
+	my $swap = &action_meminfo('swaptotal') || 0;
+	if (!defined $mode || !$memtotal) {
+		$r{status} = 'na';
+		$r{missing} = 'vm.overcommit_memory and MemTotal (sysinfo.txt)';
+		return \%r;
+	}
+	if ($mode == 2) {
+		$r{status} = 'ok';
+		$r{finding} = "Strict overcommit accounting is enabled (vm.overcommit_memory = 2, vm.overcommit_ratio = $cur_ratio).";
+		return \%r;
+	}
+
+	# Highest memory commitment observed, from sar or from sysinfo.txt
+	my $committed = 0;
+	my $src = '';
+	if (exists $OVERALL_STATS{'system'}{'committed_as'} && $OVERALL_STATS{'system'}{'committed_as'}[1]) {
+		# commit_memory.csv values are stored in kB * 1000
+		$committed = int($OVERALL_STATS{'system'}{'committed_as'}[1] * 1024 / 1000);
+		$src = 'maximum observed';
+	} elsif (defined $sysinfo{MEMORY_RAW}{'committed_as'}) {
+		$committed = &action_meminfo('committed_as');
+		$src = 'at collect start';
+	}
+	if (!$committed) {
+		$r{status} = 'na';
+		$r{missing} = 'Committed_AS (commit_memory.csv or sysinfo.txt)';
+		return \%r;
+	}
+
+	# Huge pages are not part of the CommitLimit, use the number of huge
+	# pages recommended for PostgreSQL if it is higher than the current one.
+	my $hpsize = &action_meminfo('hugepagesize') || 0;
+	my $hp = $sysinfo{SYSTEM}{'vm.nr_hugepages'} || 0;
+	my $need = &action_needed_hugepages();
+	my $shm = &action_setting_bytes('shared_memory_size') || 0;
+	$hp = $need if (defined $need && $need > $hp && $shm >= $ACTION_THRESHOLDS{hugepages_min_shm});
+	my $base = $memtotal - ($hp * $hpsize);
+	if ($base <= 0) {
+		$r{status} = 'na';
+		$r{missing} = 'consistent MemTotal and huge pages values (sysinfo.txt)';
+		return \%r;
+	}
+
+	my $needed = POSIX::ceil((($committed * $ACTION_THRESHOLDS{overcommit_margin}) - $swap) * 100 / $base);
+	$needed = POSIX::ceil($needed / 5) * 5;
+	my $ratio = ($needed > $ACTION_THRESHOLDS{overcommit_ratio_min}) ? $needed : $ACTION_THRESHOLDS{overcommit_ratio_min};
+	if ($ratio > $ACTION_THRESHOLDS{overcommit_ratio_max}) {
+		$r{status} = 'ok';
+		$r{finding} = 'Committed memory (' . &pretty_print_size($committed) . ", $src) is too high to recommend strict overcommit accounting (vm.overcommit_ratio would have to be $ratio).";
+		return \%r;
+	}
+	my $limit = int($base * $ratio / 100) + $swap;
+
+	$r{status} = 'action';
+	$r{priority} = 'low';
+	$r{finding} = "vm.overcommit_memory is $mode (heuristic overcommit): when the memory is exhausted the OOM killer is invoked and may kill a PostgreSQL backend, the postmaster then restarts all the processes (crash recovery). With strict accounting, an allocation fails with an out of memory error in the session instead. Committed memory: " . &pretty_print_size($committed) . " ($src), with vm.overcommit_ratio = $ratio the commit limit would be " . &pretty_print_size($limit) . '.';
+	$r{sysctl} = [ ['vm.overcommit_memory', 2], ['vm.overcommit_ratio', $ratio] ];
+	$r{apply} = 'sysctl, immediately';
+	$r{note} = '<b>To be checked according to the context.</b> With strict overcommit accounting the limit applies to all the processes of the host (other services, agents, JVM, ...) and the allocations that exceed it fail. Apply it after PostgreSQL has been restarted with the huge pages, they are excluded from the commit limit. After the change, check that Committed_AS stays far from CommitLimit on the memory workload report.';
+	$r{evidence} = [ ['Memory workload', 'system-commit_memory.html'], ['SysInfo', 'index.html#info'] ];
+
+	return \%r;
+}
+
+# Check that the pressure stall information is available
+sub action_rule_psi
+{
+	my %r = ('id' => 'psi', 'section' => 'kernel', 'title' => 'Pressure stall information');
+
+	if (!exists $ACTION_FACTS{kernel}) {
+		$r{status} = 'na';
+		$r{missing} = 'kernel_stats.csv';
+		return \%r;
+	}
+	if (grep { /^host\|psi_/ } keys %{$ACTION_FACTS{kernel}}) {
+		$r{status} = 'ok';
+		$r{finding} = 'Pressure stall information is collected.';
+		return \%r;
+	}
+	if (($sysinfo{KERNEL}{'kernel'} || '') =~ /^\S+ (\d+)\.(\d+)/ && ($1 < 4 || ($1 == 4 && $2 < 20))) {
+		$r{status} = 'ok';
+		$r{finding} = 'Pressure stall information is not available before kernel 4.20.';
+		return \%r;
+	}
+	$r{status} = 'action';
+	$r{priority} = 'low';
+	$r{finding} = 'Pressure stall information (/proc/pressure) is not available, the kernel was probably booted without PSI (disabled by default on some distributions). PSI measures the time lost by the processes waiting for CPU, memory and I/O, it is reported by pgCluu.';
+	$r{boot} = [ 'psi=1' ];
+	$r{apply} = 'Kernel command line, at next reboot';
+	$r{evidence} = [ ['Kernel memory events', 'kernel-events.html'] ];
+
+	return \%r;
+}
+
+# Check the open files limit of the postmaster
+sub action_rule_nofile
+{
+	my %r = ('id' => 'nofile', 'section' => 'kernel', 'title' => 'Open files limit');
+
+	my $lim = &action_postmaster_limit('limit open files');
+	my $mfpp = &action_setting('max_files_per_process');
+	if (!defined $lim || !defined $mfpp || $lim !~ /^(\d+)/) {
+		$r{status} = 'na';
+		$r{missing} = 'limits of the postmaster (sysinfo.txt) and max_files_per_process';
+		return \%r;
+	}
+	my $soft = $1;
+	if ($soft >= $mfpp) {
+		$r{status} = 'ok';
+		$r{finding} = "The open files limit of the postmaster ($soft) is above max_files_per_process ($mfpp).";
+		return \%r;
+	}
+	$r{status} = 'action';
+	$r{priority} = 'low';
+	$r{finding} = "The open files limit of the postmaster (<b>$soft</b>) is lower than max_files_per_process ($mfpp): the backends will close and reopen files more often.";
+	my $unit = '';
+	if (ref($sysinfo{POSTMASTER}) eq 'ARRAY') {
+		foreach my $l (@{$sysinfo{POSTMASTER}}) {
+			$unit = $1 if ($l->[0] =~ /^cgroup/ && $l->[1] =~ /([^\/]+\.service)$/);
+		}
+	}
+	if ($unit) {
+		$r{commands} = [
+			"mkdir -p /etc/systemd/system/$unit.d",
+			"printf '[Service]\\nLimitNOFILE=65536\\n' > /etc/systemd/system/$unit.d/limits.conf",
+			'systemctl daemon-reload'
+		];
+		$r{apply} = "Restart of the $unit service";
+	} else {
+		$r{commands} = [ '# set the open files limit (ulimit -n / LimitNOFILE) of the postgres user to 65536' ];
+		$r{apply} = 'Restart of PostgreSQL';
+	}
+	$r{evidence} = [ ['SysInfo', 'index.html#info'] ];
+
+	return \%r;
+}
+
+# Check the NUMA zone reclaim mode
+sub action_rule_numa
+{
+	my %r = ('id' => 'zone_reclaim_mode', 'section' => 'kernel', 'title' => 'NUMA zone reclaim');
+
+	my $nodes = $sysinfo{SYSTEM}{'numa_nodes'};
+	my $val = $sysinfo{SYSTEM}{'vm.zone_reclaim_mode'};
+	if (!defined $nodes || !defined $val) {
+		$r{status} = 'na';
+		$r{missing} = 'numa_nodes and vm.zone_reclaim_mode (sysinfo.txt)';
+		return \%r;
+	}
+	if ($nodes <= 1 || $val == 0) {
+		$r{status} = 'ok';
+		$r{finding} = "$nodes NUMA node(s), vm.zone_reclaim_mode is $val.";
+		return \%r;
+	}
+	$r{status} = 'action';
+	$r{priority} = 'high';
+	$r{finding} = "vm.zone_reclaim_mode is <b>$val</b> on a system with $nodes NUMA nodes: the kernel reclaims page cache on the local node instead of using the memory of the other nodes, which reduces the cache available to PostgreSQL.";
+	$r{sysctl} = [ ['vm.zone_reclaim_mode', 0] ];
+	$r{apply} = 'sysctl, immediately';
+	$r{evidence} = [ ['SysInfo', 'index.html#info'] ];
+
+	return \%r;
+}
+
+# Check the I/O scheduler of the non rotational devices
+sub action_rule_iosched
+{
+	my %r = ('id' => 'io_scheduler', 'section' => 'kernel', 'title' => 'I/O scheduler');
+
+	if (!exists $sysinfo{DEVICES} || scalar keys %{$sysinfo{DEVICES}} == 0) {
+		$r{status} = 'na';
+		$r{missing} = 'devices queue settings (DEVICES section of sysinfo.txt)';
+		return \%r;
+	}
+	my @bad = ();
+	foreach my $dev (sort keys %{$sysinfo{DEVICES}})
+	{
+		next if ($dev =~ /^(sr|loop|ram|zram)\d/);
+		my ($sched, $rot) = ('', '');
+		foreach my $l (@{$sysinfo{DEVICES}{$dev}}) {
+			$sched = $1 if ($l =~ /^\/queue\/scheduler : .*\[([^\]]+)\]/);
+			$rot = $1 if ($l =~ /^\/queue\/rotational : (\d+)/);
+		}
+		push(@bad, [$dev, $sched]) if ($rot eq '0' && $sched =~ /^(bfq|cfq)$/);
+	}
+	if ($#bad < 0) {
+		$r{status} = 'ok';
+		$r{finding} = 'No non rotational device uses the bfq or cfq I/O scheduler.';
+		return \%r;
+	}
+	$r{status} = 'action';
+	$r{priority} = 'medium';
+	$r{finding} = 'Non rotational devices using an I/O scheduler designed for rotational disks: ' . join(', ', map { "<b>$_->[0]</b> ($_->[1])" } @bad) . '.';
+	foreach my $d (@bad) {
+		my $s = ($d->[0] =~ /^nvme/) ? 'none' : 'mq-deadline';
+		push(@{$r{runtime}}, "echo $s > /sys/block/$d->[0]/queue/scheduler");
+		push(@{$r{commands}}, "echo 'ACTION==\"add|change\", KERNEL==\"$d->[0]\", ATTR{queue/scheduler}=\"$s\"' >> /etc/udev/rules.d/60-io-scheduler.rules");
+	}
+	$r{apply} = 'Immediately, made persistent by the udev rule';
+	$r{note} = 'Device names may change across reboots, an udev rule based on a persistent attribute (ATTRS{wwid}, ENV{ID_SERIAL}) is safer.';
+	$r{evidence} = [ ['SysInfo', 'index.html#info'] ];
+
+	return \%r;
+}
+
+# List of the rules of the Actions report, in display order
+sub action_rules
+{
+	return (
+		\&action_rule_thp,
+		\&action_rule_hugepages,
+		\&action_rule_overcommit,
+		\&action_rule_watermark,
+		\&action_rule_dirty,
+		\&action_rule_swappiness,
+		\&action_rule_numa,
+		\&action_rule_autogroup,
+		\&action_rule_iosched,
+		\&action_rule_nofile,
+		\&action_rule_psi,
+	);
+}
+
+# Escape a string for HTML output
+sub action_html_escape
+{
+	my $str = shift;
+
+	$str =~ s/&/&amp;/g;
+	$str =~ s/</&lt;/g;
+	$str =~ s/>/&gt;/g;
+	$str =~ s/"/&quot;/g;
+	return $str;
+}
+
+# Return the commands of a rule as plain text lines
+sub action_command_lines
+{
+	my $r = shift;
+
+	my @lines = ();
+	if (exists $r->{sysctl}) {
+		push(@lines, map { "sysctl -w $_->[0]=$_->[1]" } @{$r->{sysctl}});
+		push(@lines, '# and in /etc/sysctl.d/99-pgcluu.conf:');
+		push(@lines, map { "#   $_->[0] = $_->[1]" } @{$r->{sysctl}});
+	}
+	push(@lines, @{$r->{runtime}}) if (exists $r->{runtime});
+	push(@lines, &action_boot_commands(@{$r->{boot}})) if (exists $r->{boot});
+	push(@lines, @{$r->{commands}}) if (exists $r->{commands});
+	push(@lines, @{$r->{sql_reload}}, 'SELECT pg_reload_conf();') if (exists $r->{sql_reload});
+	push(@lines, @{$r->{sql_restart}}) if (exists $r->{sql_restart});
+
+	return @lines;
+}
+
+# Build the script applying all the recommended changes
+sub action_script
+{
+	my @results = @_;
+
+	my @actions = grep { $_->{status} eq 'action' } @results;
+	my @sysctl = map { @{$_->{sysctl}} } grep { exists $_->{sysctl} } @actions;
+	my @runtime = map { @{$_->{runtime}} } grep { exists $_->{runtime} } @actions;
+	my @boot = map { @{$_->{boot}} } grep { exists $_->{boot} } @actions;
+	my @cmds = map { @{$_->{commands}} } grep { exists $_->{commands} } @actions;
+	my @reload = map { @{$_->{sql_reload}} } grep { exists $_->{sql_reload} } @actions;
+	my @restart = map { @{$_->{sql_restart}} } grep { exists $_->{sql_restart} } @actions;
+
+	my @lines = ();
+	if ($#sysctl >= 0 || $#runtime >= 0 || $#boot >= 0 || $#cmds >= 0)
+	{
+		push(@lines, '#', '# Kernel (as root)', '#');
+		if ($#sysctl >= 0)
+		{
+			push(@lines, "cat > /etc/sysctl.d/99-pgcluu.conf <<'EOF'");
+			push(@lines, map { "$_->[0] = $_->[1]" } @sysctl);
+			push(@lines, 'EOF', 'sysctl --system');
+		}
+		push(@lines, @runtime);
+		push(@lines, @cmds);
+		if ($#boot >= 0) {
+			push(@lines, '# Kernel command line, applied at next reboot');
+			push(@lines, &action_boot_commands(@boot));
+		}
+	}
+	if ($#reload >= 0 || $#restart >= 0)
+	{
+		push(@lines, '#', '# PostgreSQL (as superuser, with psql)', '#');
+		if ($#reload >= 0) {
+			push(@lines, @reload, 'SELECT pg_reload_conf();');
+		}
+		if ($#restart >= 0) {
+			push(@lines, '-- The following settings need a restart of PostgreSQL');
+			push(@lines, @restart);
+		}
+	}
+
+	return @lines;
+}
+
+# Write the Actions report into actions.html
+sub write_actions_report
+{
+	my ($in_dir, $src_base) = @_;
+
+	%ACTION_COUNT = ();
+	my @results = ();
+	foreach my $rule (&action_rules()) {
+		my $r = $rule->();
+		push(@results, $r) if ($r && $r->{status});
+	}
+	# No page when no rule could be evaluated
+	return if (!grep { $_->{status} ne 'na' } @results);
+
+	my %prio = ('high' => 0, 'medium' => 1, 'low' => 2);
+	my %plabel = ('high' => 'danger', 'medium' => 'warning', 'low' => 'info');
+
+	my $fh = &append_to_html_file("$OUTPUT_DIR/actions.html", $src_base);
+
+	# Collect period
+	my $period = 'The collect period of the statistics is unknown.';
+	if ($ACTION_FACTS{begin} && $ACTION_FACTS{end})
+	{
+		my $hours = ($ACTION_FACTS{end} - $ACTION_FACTS{begin}) / 3600000;
+		$period = 'Statistics collected from ' . POSIX::strftime('%Y-%m-%d %H:%M:%S', gmtime($ACTION_FACTS{begin}/1000))
+			. ' to ' . POSIX::strftime('%Y-%m-%d %H:%M:%S', gmtime($ACTION_FACTS{end}/1000))
+			. sprintf(' (%.1f hours).', $hours);
+		if ($hours < $ACTION_THRESHOLDS{min_period_hours}) {
+			$period .= " <b>The period is shorter than $ACTION_THRESHOLDS{min_period_hours} hours, it may not be representative of the workload.</b>";
+		}
+	}
+	$fh->print(qq{
+      <div id="actions"><br><br><br><br></div>
+	<div class="row">
+            <div class="col-md-12">
+              <div class="panel panel-default">
+              <div class="panel-heading">
+		<h2>Actions</h2>
+		<p>Tuning commands for the kernel and PostgreSQL built from the collected statistics and from the usual PostgreSQL recommendations. $period</p>
+		<p>These commands are suggestions: review each of them according to the context (workload, hardware, other services on the host) before applying it, and test the changes before applying them in production.</p>
+              </div>
+              </div>
+            </div>
+	</div>
+});
+
+	my %sections = ('kernel' => 'Kernel', 'postgresql' => 'PostgreSQL');
+	foreach my $s ('kernel', 'postgresql')
+	{
+		my @sres = grep { $_->{section} eq $s } @results;
+		next if ($#sres < 0);
+		my @act = sort { $prio{$a->{priority}} <=> $prio{$b->{priority}} } grep { $_->{status} eq 'action' } @sres;
+		my @ok = grep { $_->{status} eq 'ok' } @sres;
+		my @na = grep { $_->{status} eq 'na' } @sres;
+		$ACTION_COUNT{$s} = $#act + 1;
+		$fh->print(qq{
+      <div id="actions-$s"><br><br><br><br></div>
+	<div class="row">
+            <div class="col-md-12">
+              <div class="panel panel-default">
+              <div class="panel-heading">
+		<h2>$sections{$s} actions</h2>
+		<p>$ACTION_COUNT{$s} recommended change(s), } . ($#ok+1) . qq{ check(s) without action, } . ($#na+1) . qq{ check(s) not evaluated.</p>
+              </div>
+              <div class="panel-body">
+});
+		if ($#act >= 0)
+		{
+			$fh->print(qq{
+		<table class="table table-striped" id="actions-$s-table">
+		<thead><tr><th>Priority</th><th>Action</th><th>Finding</th><th>Commands</th><th>Apply</th></tr></thead>
+		<tbody>
+});
+			foreach my $r (@act)
+			{
+				my $cmds = join("\n", map { &action_html_escape($_) } &action_command_lines($r));
+				my $finding = $r->{finding};
+				$finding .= "<br><i>$r->{note}</i>" if ($r->{note});
+				my @links = ();
+				foreach my $e (@{$r->{evidence}}) {
+					my $f = $e->[1];
+					$f =~ s/#.*//;
+					# index.html is generated after this page
+					push(@links, "<a href=\"$e->[1]\">$e->[0]</a>") if ($f eq 'index.html' || -e "$OUTPUT_DIR/$f");
+				}
+				$finding .= '<br>See: ' . join(', ', @links) if ($#links >= 0);
+				$fh->print("<tr><td><span class=\"label label-$plabel{$r->{priority}}\">" . ucfirst($r->{priority}) . "</span></td><td>$r->{title}</td><td>$finding</td><td><pre>$cmds</pre></td><td>$r->{apply}</td></tr>\n");
+			}
+			$fh->print("\t\t</tbody>\n\t\t</table>\n");
+		}
+		if ($#ok >= 0)
+		{
+			$fh->print(qq{
+		<h3>Checked, no action</h3>
+		<table class="table table-striped" id="actions-$s-ok-table">
+		<thead><tr><th>Check</th><th>Finding</th></tr></thead>
+		<tbody>
+});
+			foreach my $r (@ok) {
+				$fh->print("<tr><td>$r->{title}</td><td>$r->{finding}</td></tr>\n");
+			}
+			$fh->print("\t\t</tbody>\n\t\t</table>\n");
+		}
+		if ($#na >= 0)
+		{
+			$fh->print(qq{
+		<h3>Not evaluated</h3>
+		<table class="table table-striped" id="actions-$s-na-table">
+		<thead><tr><th>Check</th><th>Missing data</th></tr></thead>
+		<tbody>
+});
+			foreach my $r (@na) {
+				$fh->print("<tr><td>$r->{title}</td><td>$r->{missing}</td></tr>\n");
+			}
+			$fh->print("\t\t</tbody>\n\t\t</table>\n");
+		}
+		$fh->print(qq{
+              </div>
+              </div>
+            </div>
+	</div>
+});
+	}
+
+	my @script = &action_script(@results);
+	if ($#script >= 0)
+	{
+		my $txt = join("\n", map { &action_html_escape($_) } @script);
+		$fh->print(qq{
+      <div id="actions-script"><br><br><br><br></div>
+	<div class="row">
+            <div class="col-md-12">
+              <div class="panel panel-default">
+              <div class="panel-heading">
+		<h2>All commands</h2>
+		<p>All the recommended changes grouped by type. Read the notes of each action above before applying them.</p>
+              </div>
+              <div class="panel-body">
+<pre id="actions-script-content">
+$txt
+</pre>
+              </div>
+              </div>
+            </div>
+	</div>
+});
+	}
+	$fh->close();
+	&end_html_file("$OUTPUT_DIR/actions.html");
+}
+
 sub generate_html_menu
 {
 	my ($in_dir, $out_dir) = @_;
@@ -10833,6 +11724,20 @@ $kernel_menu                  <li class="divider"></li>
 			  <li id="menu-postgres-io"$disable_pgio><a href="pidstat-postgres-io.html">Kb I/O</a></li>
 		      </ul>
 		  </li>
+                </ul>
+              </li>
+};
+	}
+	if (-e "$OUTPUT_DIR/actions.html")
+	{
+		$menu_str .= qq{
+              <li id="menu-actions" class="dropdown">
+                <a href="#" class="dropdown-toggle" data-toggle="dropdown">Actions <b class="caret"></b></a>
+                <ul class="dropdown-menu">
+                  <li id="menu-actions-kernel"><a href="actions.html#actions-kernel">Kernel</a></li>
+                  <li id="menu-actions-postgresql"><a href="actions.html#actions-postgresql">PostgreSQL</a></li>
+                  <li class="divider"></li>
+                  <li id="menu-actions-script"><a href="actions.html#actions-script">All commands</a></li>
                 </ul>
               </li>
 };
@@ -14115,6 +15020,10 @@ sub read_sysinfo_file
 		elsif ($section eq 'MEMORY')
 		{
 			my ($key, $val) = split(/:\s+/, $l);
+			# Raw values (kB or number of pages) used by the Actions report
+			if (defined $val && $val =~ /^(\d+)(?: kB)?$/) {
+				$sysinfo{MEMORY_RAW}{lc($key)} = $1;
+			}
 			if ($val =~ s/ kB//) {
 				$sysinfo{$section}{lc($key)} = &pretty_print_size($val*1000);
 			} else {
