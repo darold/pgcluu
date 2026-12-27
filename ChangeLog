@@ -1,3 +1,77 @@
+2026-12-27 - Version 5.1
+
+This release adds new reports on replication slots and a new Actions
+menu that builds tuning commands from the collected statistics, and
+fixes several issues reported since version 5.0.
+
+New features:
+
+  - Add an Actions menu with an actions.html page listing the kernel
+    tuning commands built from the collected statistics (sysinfo.txt,
+    kernel_stats.csv, sar statistics and PostgreSQL settings):
+    Transparent Huge Pages in always mode, vm.nr_hugepages vs
+    shared_memory_size_in_huge_pages, vm.overcommit_memory and
+    vm.overcommit_ratio, vm.watermark_scale_factor on direct memory
+    reclaims, vm.dirty_background_bytes and vm.dirty_bytes,
+    vm.swappiness when a swap space is configured,
+    vm.zone_reclaim_mode on NUMA systems,
+    kernel.sched_autogroup_enabled, bfq or cfq I/O scheduler on
+    non-rotational devices, open files limit of the postmaster vs
+    max_files_per_process, and pressure stall information (psi=1).
+    All the commands are grouped in a /etc/sysctl.d/99-pgcluu.conf file,
+    runtime commands and kernel command line parameters (grubby on RHEL
+    like systems, grub configuration on Debian like systems). The page
+    can be disabled with the new --disable-actions option.
+  - Add the PostgreSQL tuning commands to the Actions report, built from
+    the cluster settings and statistics: max_connections, huge_pages,
+    shared_buffers, effective_cache_size, max_wal_size,
+    random_page_cost, effective_io_concurrency,
+    maintenance_io_concurrency, idle_in_transaction_session_timeout,
+    track_io_timing, log_temp_files, settings pending restart and data
+    checksums. The ALTER SYSTEM commands are grouped by reload and
+    restart.
+  - Report the state of the replication slots on the home page with a
+    new "Replication slots" panel: number of slots, number of inactive
+    slots, date of the snapshot and one row per slot with the columns
+    available for the PostgreSQL version. Inactive slots, unreserved or
+    lost WAL status, conflicting and invalidated slots are highlighted.
+  - Add the size of WAL retained by each replication slot (retained_wal)
+    as a "Retained WAL" column of the replication slots table and in the
+    key figures of the home page. On a standby the last WAL position
+    received (or replayed) is used.
+  - Add a new page Cluster / Replication statistics / Replication slots
+    with, for each slot, the rates and volumes of decoded, spilled and
+    streamed transactions and data and the number of spill and stream
+    operations, from pg_stat_replication_slots (PostgreSQL 14+).
+  - Add the replication slots views to the CGI: the "Replication slots"
+    panel on the home page and the new cluster-replication_slots action.
+  - Add the size of unused indexes to the report.
+  - Add scroll on the legend and mouseover on the graphs when the list
+    of items is greater than 10.
+
+Fixes:
+
+  - Fix the dirty pages report with sysstat >= 11.7.4: the kbavail
+    column added to the memory statistics of sar was not taken into
+    account, shifting %commit, kbactive, kbinact and kbdirty. Fixed in
+    both pgcluu and pgcluu.cgi.
+  - CGI: fix the end date given without time (yyyy-mm-dd): the day was
+    set with printf() instead of sprintf(), breaking the HTTP response,
+    and the directories of the end month after the first day were
+    excluded.
+  - Fix the query collecting unused indexes (missing alias on
+    s.indexrelid).
+  - Avoid adding the Pgbouncer menu when a database named pgbouncer
+    exists and no pgbouncer statistics are available.
+  - Avoid forking a shell and cat for each metric collected by
+    pgcluu_collectd.
+  - Fix pgcluu error when running in capture mode.
+  - pgcluu_collectd: collect slot statistics only with PostgreSQL 10 and
+    later, and remove the 'repeat' flag of the slot_stats metric, the
+    pg_replication_slots view being cluster wide it was collected once
+    per database.
+  - CI: do not fail when the Ubuntu mirrors are unreachable.
+
 2025-10-19 - Version 5.0
 
 This major release adds a lot of new reports and fix several issues
