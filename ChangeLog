@@ -71,6 +71,8 @@ Fixes:
     pg_replication_slots view being cluster wide it was collected once
     per database.
   - CI: do not fail when the Ubuntu mirrors are unreachable.
+  - Fix duplicate option warning of pgcluu_collectd.
+  - Fix "could not open relation with OID" errors during the collect.
 
 2025-10-19 - Version 5.0
 
