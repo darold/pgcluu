@@ -3302,6 +3302,9 @@ sub dump_unusedindexes
 sub dump_redundantindexes
 {
 
+	# TOAST tables have a single index, they are excluded to not call
+	# pg_get_indexdef() on the TOAST index of a temporary table that is
+	# dropped at the same time.
 	my $sql = sprintf(
 		"SELECT date_trunc('seconds', now()), current_database(), " .
 		"regexp_replace(pg_get_indexdef(indexrelid), E'[\\\\n\\\\r]+', ' ', 'g') AS contained, " .
@@ -3316,6 +3319,8 @@ sub dump_redundantindexes
 		"    lag(indexrelid) OVER search_window AS index_backward, " .
 		"    lag(indisunique) OVER search_window AS is_unique_backward " .
 		"  FROM pg_index " .
+		"    INNER JOIN pg_class ON pg_class.oid = pg_index.indrelid " .
+		"  WHERE pg_class.relkind <> 't' " .
 		"    WINDOW search_window AS (PARTITION BY indrelid " .
 		"    ORDER BY array_to_string(indkey,'+') DESC, length(regexp_replace(pg_get_indexdef(indexrelid), E'[\\n\\r]+', ' ', 'g')))" .
 		") AS tmp " .
@@ -3353,15 +3358,20 @@ sub dump_invalidindexes
 sub dump_hashindexes
 {
 
-        my $sql =
-		"WITH indexes AS ( " .
+	# The access method is used to find the hash indexes, not the index
+	# definition: a condition on pg_get_indexdef() is evaluated on all the
+	# indexes of the database before the filter on the schema, including the
+	# TOAST indexes of temporary tables, and fails when a table is dropped
+	# at the same time (could not open relation with OID ...).
+	my $sql =
 		"SELECT date_trunc('seconds', now()), current_database(), " .
-		"schemaname,relname, indexrelname, " .
-		"regexp_replace(pg_get_indexdef(pg_stat_user_indexes.indexrelid), E'[\\\\n\\\\r]+', ' ', 'g') as indexdef " .
-		"FROM pg_stat_user_indexes " .
-		"INNER JOIN pg_index ON pg_index.indexrelid = pg_stat_user_indexes.indexrelid)" .
-		"SELECT * from indexes where indexdef like '%%USING hash (%' ";
-        return $sql;
+		"s.schemaname, s.relname, s.indexrelname, " .
+		"regexp_replace(pg_get_indexdef(s.indexrelid), E'[\\\\n\\\\r]+', ' ', 'g') as indexdef " .
+		"FROM pg_stat_user_indexes s " .
+		"INNER JOIN pg_class c ON c.oid = s.indexrelid " .
+		"INNER JOIN pg_am a ON a.oid = c.relam " .
+		"WHERE a.amname = 'hash' ";
+	return $sql;
 }
 
 ####

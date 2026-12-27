@@ -68,6 +68,13 @@ like($snapshot{19}{dump_pgstataio}, qr/current_setting\('io_max_workers', true\)
 like($snapshot{17}{dump_pgstatbgwriter}, qr/pg_stat_checkpointer/, 'PG17: checkpointer statistics from pg_stat_checkpointer');
 unlike($snapshot{16}{dump_pgstatbgwriter}, qr/pg_stat_checkpointer/, 'PG16: no pg_stat_checkpointer');
 
+# pg_get_indexdef() fails when the table is dropped at the same time, it must
+# not be called on the TOAST indexes (temporary tables)
+foreach my $v (@versions) {
+	unlike($snapshot{$v}{dump_hashindexes}, qr/WHERE.*(?:pg_get_indexdef|indexdef)/si, "PG$v: hash indexes are not searched in the index definition");
+	like($snapshot{$v}{dump_redundantindexes}, qr/relkind <> 't'/, "PG$v: TOAST indexes are excluded from the redundant indexes");
+}
+
 # Every column of the normalized pg_stat_io output is present in the same order
 my @iocols = qw(backend_type object context reads read_bytes read_time writes
 	write_bytes write_time writebacks writeback_time extends extend_bytes
