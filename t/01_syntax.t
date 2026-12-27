@@ -35,6 +35,8 @@ foreach my $script ('pgcluu', 'pgcluu_collectd')
 	($rc, $out, $err) = run_cmd($^X, "$root/$script", '--version');
 	is($rc, 0, "$script --version exits with 0");
 	like($out, qr/\d+\.\d+/, "$script --version shows a version number");
+	# Recent versions of Getopt::Long complain about duplicate options
+	is($err, '', "$script --version does not print any warning");
 }
 
 # List of metrics: every metric must be listed and the I/O ones are there

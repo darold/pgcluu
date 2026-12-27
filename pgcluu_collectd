@@ -474,7 +474,7 @@ my $result = GetOptions(
 	"sar-file=s"     => \$SAR_FILE,
 	"list-metric!"   => \$LIST_METRIC,
 	"pgbouncer-args=s" => \$PGBOUNCER_ARGS,
-	"sysinfo!"       => \$OS_INFO,
+	"sysinfo"        => \$OS_INFO,
 	"no-sysinfo!"    => \$NO_SYSINFO,
 	"no-database!"   => \$NO_DATABASE,
 	"included-db=s"  => \$INCLUDED_DB,
