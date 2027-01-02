@@ -1946,7 +1946,7 @@ foreach (my $dx = 0; $dx <= $#WORK_DIRS; $dx++)
 	# about CLuster, Database and System whatever is the Time
 	# selection. There is no cumulative data in these stats.
 	# Same for System and Database Info reports.
-	next if ( grep(/^$ACTION$/, @NOGRAPH_LIST) && $dx < $#WORK_DIRS);
+	next if ( grep($_ eq $ACTION, @NOGRAPH_LIST) && $dx < $#WORK_DIRS);
 
 	# Set absolute path to the working directory
 	$in_dir = "$INPUT_DIR/$WORK_DIRS[$dx]";
@@ -2503,11 +2503,11 @@ sub set_device_list
 
 			# Set device list following the type
 			if ($type eq 'DEV') {
-				push(@DEVICE_LIST, $values[1]) if (!grep(/^$values[1]$/, @DEVICE_LIST));
+				push(@DEVICE_LIST, $values[1]) if (!grep($_ eq $values[1], @DEVICE_LIST));
 			} elsif ($type eq 'IFACE') {
-				push(@IFACE_LIST, $values[1]) if (!grep(/^$values[1]$/, @IFACE_LIST));
+				push(@IFACE_LIST, $values[1]) if (!grep($_ eq $values[1], @IFACE_LIST));
 			} elsif ($type eq 'FILESYSTEM') {
-				push(@DEVICE_SPACE_LIST, $values[8]) if (!grep(/^$values[8]$/, @DEVICE_SPACE_LIST));
+				push(@DEVICE_SPACE_LIST, $values[8]) if (!grep($_ eq $values[8], @DEVICE_SPACE_LIST));
 			}
 		}
 		close(IN);
@@ -2519,7 +2519,7 @@ sub write_database_info
 	my $db = shift;
 	my $src_base = shift;
 
-	return if (($#INCLUDE_DB >= 0) && (!grep($db =~ /^$_$/, @INCLUDE_DB)));
+	return if (($#INCLUDE_DB >= 0) && (!grep($db eq $_, @INCLUDE_DB)));
 
 	my $next = $#{$sysinfo{EXTENSION}{$db}} + 1;
 	my $extlist = join(',', @{$sysinfo{EXTENSION}{$db}});
@@ -2540,7 +2540,7 @@ sub write_database_info
 
 	my $objects_count = '';
 	foreach my $k (sort keys %RELKIND) {
-	        $objects_count .= qq{<li><span class="figure">$OVERALL_STATS{'class'}{$db}{$k}</span> <span class="figure-label">} . lcfirst($RELKIND{$k}) . qq{</span></li>} if (exists $OVERALL_STATS{'class'}{$db}{$k});
+	        $objects_count .= qq{<li><span class="figure">@{[ &html_escape($OVERALL_STATS{'class'}{$db}{$k}) ]}</span> <span class="figure-label">} . lcfirst($RELKIND{$k}) . qq{</span></li>} if (exists $OVERALL_STATS{'class'}{$db}{$k});
 	}
 	$OVERALL_STATS{database}{$db}{invalid_indexes} ||= 0;
 	$OVERALL_STATS{database}{$db}{hash_indexes} ||= 0;
@@ -2554,28 +2554,28 @@ sub write_database_info
             <div class="col-md-12">
               <div class="panel panel-default">
               <div class="panel-heading">
-              <i class="glyphicon icon-desktop icon-2x pull-left"></i><h2>Database $db</h2>
+              <i class="glyphicon icon-desktop icon-2x pull-left"></i><h2>Database @{[ &html_escape($db) ]}</h2>
               </div>
               <div class="panel-body">
 		<div class="key-figures">
 		<ul>
 		<li></li>
-	        <li><span class="figure">$dbsize</span> <span class="figure-label">Total size</span></li>
-	        <li><span class="figure">$next</span> <span class="figure-label">Installed extensions$extlist</span></li>
-	        <li><span class="figure">$OVERALL_STATS{database}{$db}{unlogged}</span> <span class="figure-label">Unlogged tables</span></li>
-	        <li><span class="figure">$OVERALL_STATS{database}{$db}{invalid_indexes}</span> <span class="figure-label">Invalid indexes</span></li>
-	        <li><span class="figure">$OVERALL_STATS{database}{$db}{hash_indexes}</span> <span class="figure-label">Hash indexes</span></li>
-	        <li><span class="figure">$nsch</span> <span class="figure-label">Schemas$schlist</span></li>
+	        <li><span class="figure">@{[ &html_escape($dbsize) ]}</span> <span class="figure-label">Total size</span></li>
+	        <li><span class="figure">@{[ &html_escape($next) ]}</span> <span class="figure-label">Installed extensions@{[ &html_escape($extlist) ]}</span></li>
+	        <li><span class="figure">@{[ &html_escape($OVERALL_STATS{database}{$db}{unlogged}) ]}</span> <span class="figure-label">Unlogged tables</span></li>
+	        <li><span class="figure">@{[ &html_escape($OVERALL_STATS{database}{$db}{invalid_indexes}) ]}</span> <span class="figure-label">Invalid indexes</span></li>
+	        <li><span class="figure">@{[ &html_escape($OVERALL_STATS{database}{$db}{hash_indexes}) ]}</span> <span class="figure-label">Hash indexes</span></li>
+	        <li><span class="figure">@{[ &html_escape($nsch) ]}</span> <span class="figure-label">Schemas@{[ &html_escape($schlist) ]}</span></li>
 };
-	print qq{<li><span class="figure">$njson</span> <span class="figure-label">json vs jsonb columns$jsonlist</span></li>} if ($jsonlist);
+	print qq{<li><span class="figure">@{[ &html_escape($njson) ]}</span> <span class="figure-label">json vs jsonb columns@{[ &html_escape($jsonlist) ]}</span></li>} if ($jsonlist);
 	print qq{
-	        <li><span class="figure">$last_vacuum</span> <span class="figure-label">Last manual vacuum</span></li>
-	        <li><span class="figure">$last_analyze</span> <span class="figure-label">Last manual analyze</span></li>
-	        <li><span class="figure">$last_autovacuum</span> <span class="figure-label">Last auto vacuum</span></li>
-	        <li><span class="figure">$last_autoanalyze</span> <span class="figure-label">Last auto analyze</span></li>
-	        <li><span class="figure">$last_reset</span> <span class="figure-label">Last database stat reset</span></li>
-	        <li><span class="figure">$procount</span> <span class="figure-label">Stored procedures</span></li>
-	        <li><span class="figure">$trigcount</span> <span class="figure-label">Triggers</span></li>
+	        <li><span class="figure">@{[ &html_escape($last_vacuum) ]}</span> <span class="figure-label">Last manual vacuum</span></li>
+	        <li><span class="figure">@{[ &html_escape($last_analyze) ]}</span> <span class="figure-label">Last manual analyze</span></li>
+	        <li><span class="figure">@{[ &html_escape($last_autovacuum) ]}</span> <span class="figure-label">Last auto vacuum</span></li>
+	        <li><span class="figure">@{[ &html_escape($last_autoanalyze) ]}</span> <span class="figure-label">Last auto analyze</span></li>
+	        <li><span class="figure">@{[ &html_escape($last_reset) ]}</span> <span class="figure-label">Last database stat reset</span></li>
+	        <li><span class="figure">@{[ &html_escape($procount) ]}</span> <span class="figure-label">Stored procedures</span></li>
+	        <li><span class="figure">@{[ &html_escape($trigcount) ]}</span> <span class="figure-label">Triggers</span></li>
 		$objects_count
 		</ul>
 		</div>
@@ -2823,7 +2823,7 @@ sub set_overall_database_stat_from_binary
 {
 	foreach my $time (sort {$a <=> $b} keys %all_stat_database) {
 		foreach my $db (@global_databases) {
-			next if (($db eq 'all') || (($#INCLUDE_DB >= 0) && (!grep($db =~ /^$_$/, @INCLUDE_DB))));
+			next if (($db eq 'all') || (($#INCLUDE_DB >= 0) && (!grep($db eq $_, @INCLUDE_DB))));
 
 			foreach my $k (qw(insert returned fetched update delete blks_read blks_hit nbackend xact_commit xact_rollback canceled_queries deadlocks temp_files temp_bytes xact_throughput)) {
 				next if (!exists $all_stat_database{$time}{$db}{$k});
@@ -2838,7 +2838,7 @@ sub set_overall_database_stat_from_binary
 	}
 	foreach my $time (sort {$a <=> $b} keys %all_database_size) {
 		foreach my $db (@global_databases) {
-			next if (($db eq 'all') || (($#INCLUDE_DB >= 0) && (!grep($db =~ /^$_$/, @INCLUDE_DB))));
+			next if (($db eq 'all') || (($#INCLUDE_DB >= 0) && (!grep($db eq $_, @INCLUDE_DB))));
 			$OVERALL_STATS{'database'}{$db}{'size'} = $all_database_size{$time}{$db};
 			$OVERALL_STATS{'start_date'} = $time if (!$OVERALL_STATS{'start_date'} || ($OVERALL_STATS{'start_date'} gt $time));
 			$OVERALL_STATS{'end_date'} = $time if (!$OVERALL_STATS{'end_date'} || ($OVERALL_STATS{'end_date'} lt $time));
@@ -3020,7 +3020,7 @@ sub pg_stat_database_report
 	foreach my $time (sort {$a <=> $b} keys %all_stat_database) {
 		foreach my $db (@global_databases) {
 			next if (!$all_stat_database{$time}{$db}{interval});
-			next if (($db ne 'all') && ($#INCLUDE_DB >= 0) && (!grep($db =~ /^$_$/, @INCLUDE_DB)));
+			next if (($db ne 'all') && ($#INCLUDE_DB >= 0) && (!grep($db eq $_, @INCLUDE_DB)));
 
 			foreach my $k (qw(insert returned fetched update delete blks_read blks_hit nbackend xact_commit xact_rollback canceled_queries deadlocks temp_files temp_bytes xact_throughput)) {
 				$all_stat_database{$time}{$db}{$k} ||= 0;
@@ -3030,7 +3030,7 @@ sub pg_stat_database_report
 			# It depends on the postgresql version
 			if (!$has_tuples) {
 				foreach my $k (keys %{$all_stat_database{$time}{$db}}) {
-					if (grep(/^$k$/, 'insert','returned','fetched','update','delete')) {
+					if (grep($_ eq $k, 'insert','returned','fetched','update','delete')) {
 						$has_tuples = 1;
 						last;
 					}
@@ -3079,7 +3079,7 @@ sub pg_stat_database_report
 			# It depends on the postgresql version
 			if (!$has_temp) {
 				foreach my $k (keys %{$all_stat_database{$time}{$db}}) {
-					if (grep(/^$k$/, 'deadlocks','temp_files','temp_bytes')) {
+					if (grep($_ eq $k, 'deadlocks','temp_files','temp_bytes')) {
 						$has_temp = 1;
 						last;
 					}
@@ -3098,7 +3098,7 @@ sub pg_stat_database_report
 		next if ($id ne $ID_ACTION);
 		foreach my $db (sort keys %database_stat) {
 			next if ($DATABASE && ($db ne $DATABASE));
-			next if (($db ne 'all') && ($#INCLUDE_DB >= 0) && (!grep($db =~ /^$_$/, @INCLUDE_DB)));
+			next if (($db ne 'all') && ($#INCLUDE_DB >= 0) && (!grep($db eq $_, @INCLUDE_DB)));
 			next if ($data_info{$id}{name} ne $REAL_ACTION);
 			if ($data_info{$id}{name} =~ /(database|cluster)-write_ratio/) {
 
@@ -3161,7 +3161,7 @@ sub pg_stat_database_report
 		my $found = 0;
 		foreach my $db (sort keys %database_stat) {
 			next if ($DATABASE && ($DATABASE ne 'all') && ($db ne $DATABASE));
-			next if (($db ne 'all') && ($#INCLUDE_DB >= 0) && (!grep($db =~ /^$_$/, @INCLUDE_DB)));
+			next if (($db ne 'all') && ($#INCLUDE_DB >= 0) && (!grep($db eq $_, @INCLUDE_DB)));
 
 			if ($data_info{$id}{name} eq 'database-backends' || $data_info{$id}{name} eq 'cluster-backends') {
 				$database_stat{$db}{nbackend} =~ s/,$//;
@@ -3315,7 +3315,7 @@ sub pg_stat_database_conflicts_report
 			next if ($db eq 'all');
 			next if ($DATABASE && ($DATABASE ne 'all') && ($db ne $DATABASE));
 		}
-		next if (($db ne 'all') && ($#INCLUDE_DB >= 0) && (!grep($db =~ /^$_$/, @INCLUDE_DB)));
+		next if (($db ne 'all') && ($#INCLUDE_DB >= 0) && (!grep($db eq $_, @INCLUDE_DB)));
 		foreach my $t (sort {$a <=> $b} keys %{$all_stat_database_conflicts{$db}}) {
 				$conflict_type{$db}{tablespace} .= '[' . ($t - $tz) . ',' . ($all_stat_database_conflicts{$db}{$t}{tablespace} || 0) . '],';
 				$conflict_type{$db}{lock} .= '[' . ($t - $tz) . ',' . ($all_stat_database_conflicts{$db}{$t}{lock} || 0) . '],';
@@ -3385,7 +3385,7 @@ sub pg_database_size_report
 	&set_cluster_total(\%all_database_size);
 	foreach my $t (sort {$a <=> $b} keys %all_database_size) {
 		foreach my $db (@global_databases) {
-			next if (($db ne 'all') && ($#INCLUDE_DB >= 0) && (!grep($db =~ /^$_$/, @INCLUDE_DB)));
+			next if (($db ne 'all') && ($#INCLUDE_DB >= 0) && (!grep($db eq $_, @INCLUDE_DB)));
 			$database_stat{$db}{size} .= '[' . ($t - $tz) . ',' . ($all_database_size{$t}{$db} || 0) . '],';
 		}
 	}
@@ -3396,7 +3396,7 @@ sub pg_database_size_report
 	my %data = ();
 	foreach my $db (sort keys %database_stat) {
 		next if ($DATABASE && ($DATABASE ne 'all') && ($db ne $DATABASE));
-		next if (($db ne 'all') && ($#INCLUDE_DB >= 0) && (!grep($db =~ /^$_$/, @INCLUDE_DB)));
+		next if (($db ne 'all') && ($#INCLUDE_DB >= 0) && (!grep($db eq $_, @INCLUDE_DB)));
 		$database_stat{$db}{size} =~ s/,$//;
 		$data{$db} = $database_stat{$db}{size};
 		if (($db ne 'all') && ($DATABASE ne 'all') && ($ACTION !~ /^cluster/)) {
@@ -3427,7 +3427,7 @@ sub pg_tablespace_size
 
 		# timestamp | tbspname | size | path
 
-		push(@global_tbspnames, $data[1]) if (!grep(/^$data[1]$/, @global_tbspnames));
+		push(@global_tbspnames, $data[1]) if (!grep($_ eq $data[1], @global_tbspnames));
 
 		# Get tablespace size statistics
 		if ( ($ACTION ne 'home') && ($ACTION ne 'database-info') ) {
@@ -3466,7 +3466,7 @@ sub pg_tablespace_size_report
 		$tablespace_stat{$tbsp}{size} =~ s/,$//;
 		$data{$tbsp} = $tablespace_stat{$tbsp}{size};
 		if ($tbsp ne 'all') {
-			$print_after .= "<p>$tbsp ($tablespace_stat{$tbsp}{location})</p>\n";
+			$print_after .= "<p>@{[ &html_escape($tbsp) ]} (@{[ &html_escape($tablespace_stat{$tbsp}{location}) ]})</p>\n";
 		}
 	}
 	%all_tablespace_size = ();
@@ -3501,7 +3501,7 @@ sub pg_stat_user_tables
 			$OVERALL_STATS{'database'}{$data[1]}{last_autoanalyze} = $data[18] if (!$OVERALL_STATS{'database'}{$data[1]}{last_autoanalyze} || ($data[18] gt $OVERALL_STATS{'database'}{$data[1]}{last_autoanalyze}));
 		} else {
 
-			next if (($#INCLUDE_DB >= 0) && (!grep($data[1] =~ /^$_$/, @INCLUDE_DB)));
+			next if (($#INCLUDE_DB >= 0) && (!grep($data[1] eq $_, @INCLUDE_DB)));
 
 			$data[4] = "$data[3].$data[4]";
 			push(@{$start_vals{$data[1]}{$data[4]}}, @data) if ($#{$start_vals{$data[1]}{$data[4]}} < 0);
@@ -3628,19 +3628,19 @@ sub pg_stat_user_tables_report
 		}
 		print qq{
 <ul id="slides">
-<li class="slide active-slide" id="$data_info{$id}{name}-slide">
-      <div id="$data_info{$id}{name}"><br/><br/><br/><br/></div>
+<li class="slide active-slide" id="@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}-slide">
+      <div id="@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}"><br/><br/><br/><br/></div>
 <div class="row">
     <div class="col-md-12">
       <div class="panel panel-default">
       <div class="panel-heading">
-	<h2>$data_info{$id}{menu} on $db database tables</h2>
-	<p>$data_info{$id}{description}</p>
+	<h2>@{[ &html_escape($data_info{$id}{menu}) ]} on @{[ &html_escape($db) ]} database tables</h2>
+	<p>@{[ &html_escape($data_info{$id}{description}) ]}</p>
       </div>
       <div class="panel-body">
-	<div class="analysis-item row-fluid" id="$db-$data_info{$id}{name}">
+	<div class="analysis-item row-fluid" id="@{[ &html_escape(@{[ &html_escape($db) ]}) ]}-@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}">
 		<div class="span11">
-			<table class="table table-striped sortable" id="$db-$data_info{$id}{name}-table">
+			<table class="table table-striped sortable" id="@{[ &html_escape(@{[ &html_escape($db) ]}) ]}-@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}-table">
 				<thead>
 					<tr>
 					$table_header
@@ -3650,7 +3650,7 @@ sub pg_stat_user_tables_report
 };
 		foreach my $tb (sort keys %{$all_vacuum_stat{$db}}) {
 			next if ($tb eq 'all');
-			next if (($#INCLUDE_TB >= 0) && !grep(/^$tb$/, @INCLUDE_TB));
+			next if (($#INCLUDE_TB >= 0) && !grep($_ eq $tb, @INCLUDE_TB));
 			my $table_data = '';
 			if ($data_info{$id}{name} eq 'table-indexes') {
 				if (!$all_vacuum_stat{$db}{$tb}{seq_scan} && !$all_vacuum_stat{$db}{$tb}{idx_scan}) {
@@ -3659,13 +3659,13 @@ sub pg_stat_user_tables_report
 						$all_stat_user_tables{$db}{$tb}{$_} ||= 0;
 					}
 					$all_stat_user_tables{$db}{$tb}{idx_scan_vs_seq_scan} = sprintf("%0.2f", ($all_stat_user_tables{$db}{$tb}{idx_scan}*100)/(($all_stat_user_tables{$db}{$tb}{seq_scan}+$all_stat_user_tables{$db}{$tb}{idx_scan})||1));
-					$table_data = qq{<tr><th>$tb</th><td>$all_stat_user_tables{$db}{$tb}{seq_scan}</td><td>$all_stat_user_tables{$db}{$tb}{idx_scan}</td><td>$all_stat_user_tables{$db}{$tb}{idx_scan_vs_seq_scan}%</td></tr>};
+					$table_data = qq{<tr><th>@{[ &html_escape($tb) ]}</th><td>@{[ &html_escape($all_stat_user_tables{$db}{$tb}{seq_scan}) ]}</td><td>@{[ &html_escape($all_stat_user_tables{$db}{$tb}{idx_scan}) ]}</td><td>@{[ &html_escape($all_stat_user_tables{$db}{$tb}{idx_scan_vs_seq_scan}) ]}%</td></tr>};
 				} else {
 					foreach ('idx_scan','seq_scan') {
 						$all_vacuum_stat{$db}{$tb}{$_} ||= 0;
 					}
 					$all_vacuum_stat{$db}{$tb}{idx_scan_vs_seq_scan} = sprintf("%0.2f", ($all_vacuum_stat{$db}{$tb}{idx_scan}*100)/(($all_vacuum_stat{$db}{$tb}{seq_scan}+$all_vacuum_stat{$db}{$tb}{idx_scan})||1));
-					$table_data = qq{<tr><th>$tb</th><td>$all_vacuum_stat{$db}{$tb}{seq_scan}</td><td>$all_vacuum_stat{$db}{$tb}{idx_scan}</td><td>$all_vacuum_stat{$db}{$tb}{idx_scan_vs_seq_scan}%</td></tr>};
+					$table_data = qq{<tr><th>@{[ &html_escape($tb) ]}</th><td>@{[ &html_escape($all_vacuum_stat{$db}{$tb}{seq_scan}) ]}</td><td>@{[ &html_escape($all_vacuum_stat{$db}{$tb}{idx_scan}) ]}</td><td>@{[ &html_escape($all_vacuum_stat{$db}{$tb}{idx_scan_vs_seq_scan}) ]}%</td></tr>};
 				}
 			} elsif ($data_info{$id}{name} eq 'table-query-tuples') {
 				if (!$all_vacuum_stat{$db}{$tb}{n_tup_ins} && !$all_vacuum_stat{$db}{$tb}{n_tup_upd} && !$all_vacuum_stat{$db}{$tb}{n_tup_del} && !$all_vacuum_stat{$db}{$tb}{n_tup_hot_upd}) {
@@ -3673,12 +3673,12 @@ sub pg_stat_user_tables_report
 					foreach ('n_tup_ins','n_tup_upd','n_tup_del','n_tup_hot_upd') {
 						$all_stat_user_tables{$db}{$tb}{$_} ||= 0;
 					}
-					$table_data = qq{<tr><th>$tb</th><td>$all_stat_user_tables{$db}{$tb}{n_tup_ins}</td><td>$all_stat_user_tables{$db}{$tb}{n_tup_upd}</td><td>$all_stat_user_tables{$db}{$tb}{n_tup_del}</td><td>$all_stat_user_tables{$db}{$tb}{n_tup_hot_upd}</td></tr>};
+					$table_data = qq{<tr><th>@{[ &html_escape($tb) ]}</th><td>@{[ &html_escape($all_stat_user_tables{$db}{$tb}{n_tup_ins}) ]}</td><td>@{[ &html_escape($all_stat_user_tables{$db}{$tb}{n_tup_upd}) ]}</td><td>@{[ &html_escape($all_stat_user_tables{$db}{$tb}{n_tup_del}) ]}</td><td>@{[ &html_escape($all_stat_user_tables{$db}{$tb}{n_tup_hot_upd}) ]}</td></tr>};
 				} else {
 					foreach ('n_tup_ins','n_tup_upd','n_tup_del','n_tup_hot_upd') {
 						$all_vacuum_stat{$db}{$tb}{$_} ||= 0;
 					}
-					$table_data = qq{<tr><th>$tb</th><td>$all_vacuum_stat{$db}{$tb}{n_tup_ins}</td><td>$all_vacuum_stat{$db}{$tb}{n_tup_upd}</td><td>$all_vacuum_stat{$db}{$tb}{n_tup_del}</td><td>$all_vacuum_stat{$db}{$tb}{n_tup_hot_upd}</td></tr>};
+					$table_data = qq{<tr><th>@{[ &html_escape($tb) ]}</th><td>@{[ &html_escape($all_vacuum_stat{$db}{$tb}{n_tup_ins}) ]}</td><td>@{[ &html_escape($all_vacuum_stat{$db}{$tb}{n_tup_upd}) ]}</td><td>@{[ &html_escape($all_vacuum_stat{$db}{$tb}{n_tup_del}) ]}</td><td>@{[ &html_escape($all_vacuum_stat{$db}{$tb}{n_tup_hot_upd}) ]}</td></tr>};
 				}
 			} elsif ($data_info{$id}{name} eq 'table-kind-tuples') {
 				if (!$all_stat_user_tables{$db}{$tb}{n_live_tup} && !$all_stat_user_tables{$db}{$tb}{n_dead_tup}) {
@@ -3687,24 +3687,24 @@ sub pg_stat_user_tables_report
 				foreach ('n_live_tup','n_dead_tup','dead_vs_live') {
 					$all_stat_user_tables{$db}{$tb}{$_} ||= 0;
 				}
-				$table_data = qq{<tr><th>$tb</th><td>$all_stat_user_tables{$db}{$tb}{n_live_tup}</td><td>$all_stat_user_tables{$db}{$tb}{n_dead_tup}</td><td>$all_stat_user_tables{$db}{$tb}{dead_vs_live}%</td></tr>};
+				$table_data = qq{<tr><th>@{[ &html_escape($tb) ]}</th><td>@{[ &html_escape($all_stat_user_tables{$db}{$tb}{n_live_tup}) ]}</td><td>@{[ &html_escape($all_stat_user_tables{$db}{$tb}{n_dead_tup}) ]}</td><td>@{[ &html_escape($all_stat_user_tables{$db}{$tb}{dead_vs_live}) ]}%</td></tr>};
 			} elsif ( $do_vacuum && ($data_info{$id}{name} eq 'table-vacuums-analyzes') ) {
 				if (!$all_vacuum_stat{$db}{$tb}{vacuum_count} && !$all_vacuum_stat{$db}{$tb}{autovacuum_count} && !$all_vacuum_stat{$db}{$tb}{analyze_count} && !$all_vacuum_stat{$db}{$tb}{analyze_count}) {
 					next;
 					foreach ('vacuum_count','autovacuum_count','analyze_count','autoanalyze_count') {
 						$all_stat_user_tables{$db}{$tb}{$_} ||= 0;
 					}
-					$table_data = qq{<tr><th>$tb</th><td>$all_stat_user_tables{$db}{$tb}{vacuum_count}</td><td>$all_stat_user_tables{$db}{$tb}{autovacuum_count}</td><td>$all_stat_user_tables{$db}{$tb}{analyze_count}</td><td>$all_stat_user_tables{$db}{$tb}{autoanalyze_count}</td>};
+					$table_data = qq{<tr><th>@{[ &html_escape($tb) ]}</th><td>@{[ &html_escape($all_stat_user_tables{$db}{$tb}{vacuum_count}) ]}</td><td>@{[ &html_escape($all_stat_user_tables{$db}{$tb}{autovacuum_count}) ]}</td><td>@{[ &html_escape($all_stat_user_tables{$db}{$tb}{analyze_count}) ]}</td><td>@{[ &html_escape($all_stat_user_tables{$db}{$tb}{autoanalyze_count}) ]}</td>};
 				} else  {
 					foreach ('vacuum_count','autovacuum_count','analyze_count','autoanalyze_count') {
 						$all_vacuum_stat{$db}{$tb}{$_} ||= 0;
 					}
-					$table_data = qq{<tr><th>$tb</th><td>$all_vacuum_stat{$db}{$tb}{vacuum_count}</td><td>$all_vacuum_stat{$db}{$tb}{autovacuum_count}</td><td>$all_vacuum_stat{$db}{$tb}{analyze_count}</td><td>$all_vacuum_stat{$db}{$tb}{autoanalyze_count}</td>};
+					$table_data = qq{<tr><th>@{[ &html_escape($tb) ]}</th><td>@{[ &html_escape($all_vacuum_stat{$db}{$tb}{vacuum_count}) ]}</td><td>@{[ &html_escape($all_vacuum_stat{$db}{$tb}{autovacuum_count}) ]}</td><td>@{[ &html_escape($all_vacuum_stat{$db}{$tb}{analyze_count}) ]}</td><td>@{[ &html_escape($all_vacuum_stat{$db}{$tb}{autoanalyze_count}) ]}</td>};
 				}
 				foreach ('last_vacuum','last_autovacuum','last_analyze','last_autoanalyze') {
 					$all_stat_user_tables{$db}{$tb}{$_} ||= '-';
 				}
-				$table_data .= qq{<td>$all_stat_user_tables{$db}{$tb}{last_vacuum}</td><td>$all_stat_user_tables{$db}{$tb}{last_autovacuum}</td><td>$all_stat_user_tables{$db}{$tb}{last_analyze}</td><td>$all_stat_user_tables{$db}{$tb}{last_autoanalyze}</td></tr>};
+				$table_data .= qq{<td>@{[ &html_escape($all_stat_user_tables{$db}{$tb}{last_vacuum}) ]}</td><td>@{[ &html_escape($all_stat_user_tables{$db}{$tb}{last_autovacuum}) ]}</td><td>@{[ &html_escape($all_stat_user_tables{$db}{$tb}{last_analyze}) ]}</td><td>@{[ &html_escape($all_stat_user_tables{$db}{$tb}{last_autoanalyze}) ]}</td></tr>};
 			}
 			if ($table_data) {
 				print $table_data;
@@ -3745,7 +3745,7 @@ sub pg_stat_user_indexes
 		next if (!&normalize_line(\@data));
 
 		# timestamp | dbname | relid | indexrelid | schemaname | relname | indexrelname | idx_scan | idx_tup_read | idx_tup_fetch
-		next if (($#INCLUDE_DB >= 0) && (!grep($data[1] =~ /^$_$/, @INCLUDE_DB)));
+		next if (($#INCLUDE_DB >= 0) && (!grep($data[1] eq $_, @INCLUDE_DB)));
 
 		$data[6] = "$data[4].$data[5].$data[6]";
 		push(@{$start_vals{$data[1]}{$data[6]}}, @data) if ($#{$start_vals{$data[1]}{$data[6]}} < 0);
@@ -3798,19 +3798,19 @@ sub pg_stat_user_indexes_report
 		}
 		print qq{
 <ul id="slides">
-<li class="slide active-slide" id="$data_info{$id}{name}-slide">
-      <div id="$data_info{$id}{name}"><br/><br/><br/><br/></div>
+<li class="slide active-slide" id="@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}-slide">
+      <div id="@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}"><br/><br/><br/><br/></div>
 <div class="row">
     <div class="col-md-12">
       <div class="panel panel-default">
       <div class="panel-heading">
-	<h2>$data_info{$id}{menu} on $db database indexes</h2>
-	<p>$data_info{$id}{description}</p>
+	<h2>@{[ &html_escape($data_info{$id}{menu}) ]} on @{[ &html_escape($db) ]} database indexes</h2>
+	<p>@{[ &html_escape($data_info{$id}{description}) ]}</p>
       </div>
       <div class="panel-body">
-	<div class="analysis-item row-fluid" id="$db-$data_info{$id}{name}">
+	<div class="analysis-item row-fluid" id="@{[ &html_escape(@{[ &html_escape($db) ]}) ]}-@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}">
 		<div class="span11">
-			<table class="table table-striped sortable" id="$db-$data_info{$id}{name}-table">
+			<table class="table table-striped sortable" id="@{[ &html_escape(@{[ &html_escape($db) ]}) ]}-@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}-table">
 				<thead>
 					<tr>
 						$table_header
@@ -3821,7 +3821,7 @@ sub pg_stat_user_indexes_report
 		my $found_table_stat = 0;
 		foreach my $idx (sort keys %{$all_stat_user_indexes{$db}}) {
 			next if ($idx eq 'all');
-			next if (($#INCLUDE_TB >= 0) && !grep(/^$idx$/, @INCLUDE_TB));
+			next if (($#INCLUDE_TB >= 0) && !grep($_ eq $idx, @INCLUDE_TB));
 			my $table_data = '';
 			if ($data_info{$id}{name} eq 'index-scan') {
 				if (!$all_stat_user_indexes{$db}{$idx}{idx_scan} && !$all_stat_user_indexes{$db}{$idx}{idx_tup_read} && !$all_stat_user_indexes{$db}{$idx}{idx_tup_fetch}) {
@@ -3830,7 +3830,7 @@ sub pg_stat_user_indexes_report
 				foreach ('idx_scan','idx_tup_read','idx_tup_fetch') {
 					$all_stat_user_indexes{$db}{$idx}{$_} ||= 0;
 				}
-				$table_data = qq{<tr><th>$idx</th><td>$all_stat_user_indexes{$db}{$idx}{idx_scan}</td><td>$all_stat_user_indexes{$db}{$idx}{idx_tup_read}</td><td>$all_stat_user_indexes{$db}{$idx}{idx_tup_fetch}</td></tr>};
+				$table_data = qq{<tr><th>@{[ &html_escape($idx) ]}</th><td>@{[ &html_escape($all_stat_user_indexes{$db}{$idx}{idx_scan}) ]}</td><td>@{[ &html_escape($all_stat_user_indexes{$db}{$idx}{idx_tup_read}) ]}</td><td>@{[ &html_escape($all_stat_user_indexes{$db}{$idx}{idx_tup_fetch}) ]}</td></tr>};
 			}
 			if ($table_data) {
 				print $table_data;
@@ -3872,7 +3872,7 @@ sub pg_stat_invalid_indexes
 		$all_stat_invalid_indexes{$data[1]}{$data[2]}{$data[3]}{$data[4]} = $data[5];
 		$OVERALL_STATS{'database'}{$data[1]}{invalid_indexes}++;
 		$OVERALL_STATS{'cluster'}{invalid_indexes}++;
-		push(@{$OVERALL_STATS{'cluster'}{invalid_indexes_db}}, $data[1]) if (!grep(/^$data[1]$/, @{$OVERALL_STATS{'cluster'}{invalid_indexes_db}}));
+		push(@{$OVERALL_STATS{'cluster'}{invalid_indexes_db}}, $data[1]) if (!grep($_ eq $data[1], @{$OVERALL_STATS{'cluster'}{invalid_indexes_db}}));
 	}
 	$curfh->close();
 }
@@ -3898,13 +3898,13 @@ sub pg_stat_invalid_indexes_report
     <div class="col-md-12">
       <div class="panel panel-default">
       <div class="panel-heading">
-	<h2>$data_info{$id}{menu} on $db database</h2>
-	<p>$data_info{$id}{description}</p>
+	<h2>@{[ &html_escape($data_info{$id}{menu}) ]} on @{[ &html_escape($db) ]} database</h2>
+	<p>@{[ &html_escape($data_info{$id}{description}) ]}</p>
       </div>
       <div class="panel-body">
-	<div class="analysis-item row-fluid" id="$db-$data_info{$id}{name}">
+	<div class="analysis-item row-fluid" id="@{[ &html_escape(@{[ &html_escape($db) ]}) ]}-@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}">
 		<div class="span11">
-			<table class="table table-striped sortable" id="$db-$data_info{$id}{name}-table">
+			<table class="table table-striped sortable" id="@{[ &html_escape(@{[ &html_escape($db) ]}) ]}-@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}-table">
 				<thead>
 					<tr>
 					<th>Schema</th>
@@ -3918,15 +3918,15 @@ sub pg_stat_invalid_indexes_report
 		my $found_stat = 0;
 		foreach my $sch (sort keys %{$all_stat_invalid_indexes{$db}}) {
 			foreach my $tb (sort keys %{$all_stat_invalid_indexes{$db}{$sch}}) {
-				next if (($#INCLUDE_TB >= 0) && !grep(/^$tb$/, @INCLUDE_TB));
+				next if (($#INCLUDE_TB >= 0) && !grep($_ eq $tb, @INCLUDE_TB));
 				$found_stat = 1;
 				foreach my $idx (sort keys %{$all_stat_invalid_indexes{$db}{$sch}{$tb}}) {
-					print qq{<tr><th>$sch</th><td>$tb</td><td>$idx</td><td>$all_stat_invalid_indexes{$db}{$sch}{$tb}{$idx}</td></tr>};
+					print qq{<tr><th>@{[ &html_escape($sch) ]}</th><td>@{[ &html_escape($tb) ]}</td><td>@{[ &html_escape($idx) ]}</td><td>@{[ &html_escape($all_stat_invalid_indexes{$db}{$sch}{$tb}{$idx}) ]}</td></tr>};
 				}
 			}
 		}
 		if (!$found_stat) {
-			print qq{<tr><td$colspan><div class="flotr-graph"><blockquote><b>NO DATASET</b></blockquote></div></td></tr>};
+			print qq{<tr><td@{[ &html_escape($colspan) ]}><div class="flotr-graph"><blockquote><b>NO DATASET</b></blockquote></div></td></tr>};
 		}
 		print qq{
 				</tbody>
@@ -3965,7 +3965,7 @@ sub pg_stat_unlogged
 		$all_stat_unlogged{$data[1]}{$data[2]}{$data[3]} = $data[4];
 		$OVERALL_STATS{'database'}{$data[1]}{unlogged}++;
 		$OVERALL_STATS{'cluster'}{unlogged}++;
-		push(@{$OVERALL_STATS{'cluster'}{unlogged_db}}, $data[1]) if (!grep(/^$data[1]$/, @{$OVERALL_STATS{'cluster'}{unlogged_db}}));
+		push(@{$OVERALL_STATS{'cluster'}{unlogged_db}}, $data[1]) if (!grep($_ eq $data[1], @{$OVERALL_STATS{'cluster'}{unlogged_db}}));
 	}
 	$curfh->close();
 }
@@ -3991,13 +3991,13 @@ sub pg_stat_unlogged_report
     <div class="col-md-12">
       <div class="panel panel-default">
       <div class="panel-heading">
-	<h2>$data_info{$id}{menu} on $db database</h2>
-	<p>$data_info{$id}{description}</p>
+	<h2>@{[ &html_escape($data_info{$id}{menu}) ]} on @{[ &html_escape($db) ]} database</h2>
+	<p>@{[ &html_escape($data_info{$id}{description}) ]}</p>
       </div>
       <div class="panel-body">
-	<div class="analysis-item row-fluid" id="$db-$data_info{$id}{name}">
+	<div class="analysis-item row-fluid" id="@{[ &html_escape(@{[ &html_escape($db) ]}) ]}-@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}">
 		<div class="span11">
-			<table class="table table-striped sortable" id="$db-$data_info{$id}{name}-table">
+			<table class="table table-striped sortable" id="@{[ &html_escape(@{[ &html_escape($db) ]}) ]}-@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}-table">
 				<thead>
 					<tr>
 					<th>Schema</th>
@@ -4009,13 +4009,13 @@ sub pg_stat_unlogged_report
 		my $found_stat = 0;
 		foreach my $sch (sort keys %{$all_stat_unlogged{$db}}) {
 			foreach my $tb (sort keys %{$all_stat_unlogged{$db}{$sch}}) {
-				next if (($#INCLUDE_TB >= 0) && !grep(/^$tb$/, @INCLUDE_TB));
+				next if (($#INCLUDE_TB >= 0) && !grep($_ eq $tb, @INCLUDE_TB));
 				$found_stat = 1;
-				print qq{<tr><th>$sch</th><td>$tb</td></tr>};
+				print qq{<tr><th>@{[ &html_escape($sch) ]}</th><td>@{[ &html_escape($tb) ]}</td></tr>};
 			}
 		}
 		if (!$found_stat) {
-			print qq{<tr><td$colspan><div class="flotr-graph"><blockquote><b>NO DATASET</b></blockquote></div></td></tr>};
+			print qq{<tr><td@{[ &html_escape($colspan) ]}><div class="flotr-graph"><blockquote><b>NO DATASET</b></blockquote></div></td></tr>};
 		}
 		print qq{
 				</tbody>
@@ -4054,7 +4054,7 @@ sub pg_stat_hash_indexes
 		$all_stat_hash_indexes{$data[1]}{$data[2]}{$data[3]}{$data[4]} = $data[5];
 		$OVERALL_STATS{'database'}{$data[1]}{hash_indexes}++;
 		$OVERALL_STATS{'cluster'}{hash_indexes}++;
-		push(@{$OVERALL_STATS{'cluster'}{hash_indexes_db}}, $data[1]) if (!grep(/^$data[1]$/, @{$OVERALL_STATS{'cluster'}{hash_indexes_db}}));
+		push(@{$OVERALL_STATS{'cluster'}{hash_indexes_db}}, $data[1]) if (!grep($_ eq $data[1], @{$OVERALL_STATS{'cluster'}{hash_indexes_db}}));
 	}
 	$curfh->close();
 }
@@ -4080,13 +4080,13 @@ sub pg_stat_hash_indexes_report
     <div class="col-md-12">
       <div class="panel panel-default">
       <div class="panel-heading">
-	<h2>$data_info{$id}{menu} on $db database</h2>
-	<p>$data_info{$id}{description}</p>
+	<h2>@{[ &html_escape($data_info{$id}{menu}) ]} on @{[ &html_escape($db) ]} database</h2>
+	<p>@{[ &html_escape($data_info{$id}{description}) ]}</p>
       </div>
       <div class="panel-body">
-	<div class="analysis-item row-fluid" id="$db-$data_info{$id}{name}">
+	<div class="analysis-item row-fluid" id="@{[ &html_escape(@{[ &html_escape($db) ]}) ]}-@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}">
 		<div class="span11">
-			<table class="table table-striped sortable" id="$db-$data_info{$id}{name}-table">
+			<table class="table table-striped sortable" id="@{[ &html_escape(@{[ &html_escape($db) ]}) ]}-@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}-table">
 				<thead>
 					<tr>
 					<th>Schema</th>
@@ -4100,15 +4100,15 @@ sub pg_stat_hash_indexes_report
 		my $found_stat = 0;
 		foreach my $sch (sort keys %{$all_stat_hash_indexes{$db}}) {
 			foreach my $tb (sort keys %{$all_stat_hash_indexes{$db}{$sch}}) {
-				next if (($#INCLUDE_TB >= 0) && !grep(/^$tb$/, @INCLUDE_TB));
+				next if (($#INCLUDE_TB >= 0) && !grep($_ eq $tb, @INCLUDE_TB));
 				$found_stat = 1;
 				foreach my $idx (sort keys %{$all_stat_hash_indexes{$db}{$sch}{$tb}}) {
-					print qq{<tr><th>$sch</th><td>$tb</td><td>$idx</td><td>$all_stat_hash_indexes{$db}{$sch}{$tb}{$idx}</td></tr>};
+					print qq{<tr><th>@{[ &html_escape($sch) ]}</th><td>@{[ &html_escape($tb) ]}</td><td>@{[ &html_escape($idx) ]}</td><td>@{[ &html_escape($all_stat_hash_indexes{$db}{$sch}{$tb}{$idx}) ]}</td></tr>};
 				}
 			}
 		}
 		if (!$found_stat) {
-			print qq{<tr><td$colspan><div class="flotr-graph"><blockquote><b>NO DATASET</b></blockquote></div></td></tr>};
+			print qq{<tr><td@{[ &html_escape($colspan) ]}><div class="flotr-graph"><blockquote><b>NO DATASET</b></blockquote></div></td></tr>};
 		}
 		print qq{
 				</tbody>
@@ -4144,7 +4144,7 @@ sub pg_statio_user_tables
 		next if (!&normalize_line(\@data));
 
 		# timestamp | dbname | relid | schemaname | relname | heap_blks_read | heap_blks_hit | idx_blks_read | idx_blks_hit | toast_blks_read | toast_blks_hit | tidx_blks_read | tidx_blks_hit
-		next if (($#INCLUDE_DB >= 0) && (!grep($data[1] =~ /^$_$/, @INCLUDE_DB)));
+		next if (($#INCLUDE_DB >= 0) && (!grep($data[1] eq $_, @INCLUDE_DB)));
 
 		$data[4] = "$data[3].$data[4]";
 
@@ -4208,19 +4208,19 @@ sub pg_statio_user_tables_report
 };
 		print qq{
 <ul id="slides">
-<li class="slide active-slide" id="$data_info{$id}{name}-slide">
-      <div id="$data_info{$id}{name}"><br/><br/><br/><br/></div>
+<li class="slide active-slide" id="@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}-slide">
+      <div id="@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}"><br/><br/><br/><br/></div>
 <div class="row">
     <div class="col-md-12">
       <div class="panel panel-default">
       <div class="panel-heading">
-	<h2>$data_info{$id}{menu} on $db database tables</h2>
-	<p>$data_info{$id}{description}</p>
+	<h2>@{[ &html_escape($data_info{$id}{menu}) ]} on @{[ &html_escape($db) ]} database tables</h2>
+	<p>@{[ &html_escape($data_info{$id}{description}) ]}</p>
       </div>
       <div class="panel-body">
-	<div class="analysis-item row-fluid" id="$db-$data_info{$id}{name}">
+	<div class="analysis-item row-fluid" id="@{[ &html_escape(@{[ &html_escape($db) ]}) ]}-@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}">
 		<div class="span11">
-			<table class="table table-striped sortable" id="$db-$data_info{$id}{name}-table">
+			<table class="table table-striped sortable" id="@{[ &html_escape(@{[ &html_escape($db) ]}) ]}-@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}-table">
 				<thead>
 					<tr>
 					$table_header
@@ -4231,7 +4231,7 @@ sub pg_statio_user_tables_report
 		my $data_found = 0;
 		foreach my $tb (sort keys %{$all_statio_user_tables{$db}}) {
 			next if ($tb eq 'all');
-			next if (($#INCLUDE_TB >= 0) && !grep(/^$tb$/, @INCLUDE_TB));
+			next if (($#INCLUDE_TB >= 0) && !grep($_ eq $tb, @INCLUDE_TB));
 			my $table_data = '';
 			$all_statio_user_tables{$db}{$tb}{idx_blks_read} ||= 0;
 			$all_statio_user_tables{$db}{$tb}{heap_blks_read} ||= 0;
@@ -4243,9 +4243,9 @@ sub pg_statio_user_tables_report
 			$all_statio_user_tables{$db}{$tb}{tidx_blks_hit} ||= 0;
 			# if this is a toast table override the normal table values for easy use
 			if ($all_statio_user_tables{$db}{$tb}{toast_blks_read} || $all_statio_user_tables{$db}{$tb}{toast_blks_hit} || $all_statio_user_tables{$db}{$tb}{tidx_blks_read} || $all_statio_user_tables{$db}{$tb}{tidx_blks_hit} ) {
-				$table_data = qq{<tr><th>$tb</th><td>$all_statio_user_tables{$db}{$tb}{toast_blks_read}</td><td>$all_statio_user_tables{$db}{$tb}{toast_blks_hit}</td><td>$all_statio_user_tables{$db}{$tb}{tidx_blks_read}</td><td>$all_statio_user_tables{$db}{$tb}{tidx_blks_hit}</td></tr>};
+				$table_data = qq{<tr><th>@{[ &html_escape($tb) ]}</th><td>@{[ &html_escape($all_statio_user_tables{$db}{$tb}{toast_blks_read}) ]}</td><td>@{[ &html_escape($all_statio_user_tables{$db}{$tb}{toast_blks_hit}) ]}</td><td>@{[ &html_escape($all_statio_user_tables{$db}{$tb}{tidx_blks_read}) ]}</td><td>@{[ &html_escape($all_statio_user_tables{$db}{$tb}{tidx_blks_hit}) ]}</td></tr>};
 			} else {
-				$table_data = qq{<tr><th>$tb</th><td>$all_statio_user_tables{$db}{$tb}{heap_blks_read}</td><td>$all_statio_user_tables{$db}{$tb}{heap_blks_hit}</td><td>$all_statio_user_tables{$db}{$tb}{idx_blks_read}</td><td>$all_statio_user_tables{$db}{$tb}{idx_blks_hit}</td></tr>};
+				$table_data = qq{<tr><th>@{[ &html_escape($tb) ]}</th><td>@{[ &html_escape($all_statio_user_tables{$db}{$tb}{heap_blks_read}) ]}</td><td>@{[ &html_escape($all_statio_user_tables{$db}{$tb}{heap_blks_hit}) ]}</td><td>@{[ &html_escape($all_statio_user_tables{$db}{$tb}{idx_blks_read}) ]}</td><td>@{[ &html_escape($all_statio_user_tables{$db}{$tb}{idx_blks_hit}) ]}</td></tr>};
 			}
 			if ($table_data) {
 				print $table_data;
@@ -4288,7 +4288,7 @@ sub pg_relation_buffercache
 
 		# date_trunc | datname | relname | buffers | relpages | buffered | buffers % | relation %
 
-		next if (($#INCLUDE_DB >= 0) && (!grep($data[1] =~ /^$_$/, @INCLUDE_DB)));
+		next if (($#INCLUDE_DB >= 0) && (!grep($data[1] eq $_, @INCLUDE_DB)));
 
 		$data[7] = 100 if ($data[7] > 100);
 		$all_relation_buffercache{$data[0]}{$data[1]}{$data[2]}{buffers}      = ($data[3] || 0);
@@ -4351,19 +4351,19 @@ sub pg_relation_buffercache_report
 		}
 		print qq{
 <ul id="slides">
-<li class="slide active-slide" id="$data_info{$id}{name}-slide">
-      <div id="$data_info{$id}{name}"><br/><br/><br/><br/></div>
+<li class="slide active-slide" id="@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}-slide">
+      <div id="@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}"><br/><br/><br/><br/></div>
 <div class="row">
     <div class="col-md-12">
       <div class="panel panel-default">
       <div class="panel-heading">
-	<h2>$data_info{$id}{menu} on $db database</h2>
-	<p>$data_info{$id}{description}</p>
+	<h2>@{[ &html_escape($data_info{$id}{menu}) ]} on @{[ &html_escape($db) ]} database</h2>
+	<p>@{[ &html_escape($data_info{$id}{description}) ]}</p>
       </div>
       <div class="panel-body">
-	<div class="analysis-item row-fluid" id="$db-$data_info{$id}{name}">
+	<div class="analysis-item row-fluid" id="@{[ &html_escape(@{[ &html_escape($db) ]}) ]}-@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}">
 		<div class="span11">
-			<table class="table table-striped sortable" id="$db-$data_info{$id}{name}-table">
+			<table class="table table-striped sortable" id="@{[ &html_escape(@{[ &html_escape($db) ]}) ]}-@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}-table">
 				<thead>
 					<tr>
 						$table_header
@@ -4374,7 +4374,7 @@ sub pg_relation_buffercache_report
 		my $found_stat = 0;
 		my $rank = 1;
 		foreach my $rel (sort {$buffercache_stat{$db}{$b}{buffers} <=> $buffercache_stat{$db}{$a}{buffers}} keys %{$buffercache_stat{$db}}) {
-			next if (($#INCLUDE_TB >= 0) && !grep(/^$rel$/, @INCLUDE_TB));
+			next if (($#INCLUDE_TB >= 0) && !grep($_ eq $rel, @INCLUDE_TB));
 			last if ($TOP_STAT && ($rank > $TOP_STAT));
 			my $table_data = '';
 			if ($data_info{$id}{name} eq 'buffercache-relation') {
@@ -4382,7 +4382,7 @@ sub pg_relation_buffercache_report
 					next;
 				}
 				$to_show{$db}{$rel} = $rank;
-				$table_data = "<tr><th>$rel</th><td>$buffercache_stat{$db}{$rel}{buffers}</td><td>$buffercache_stat{$db}{$rel}{pages}</td><td>" . &pretty_print_size($buffercache_stat{$db}{$rel}{buffered}) . "</td><td>$buffercache_stat{$db}{$rel}{'buffers %'}</td><td>$buffercache_stat{$db}{$rel}{'relation %'}</td></tr>\n";
+				$table_data = "<tr><th>@{[ &html_escape($rel) ]}</th><td>@{[ &html_escape($buffercache_stat{$db}{$rel}{buffers}) ]}</td><td>@{[ &html_escape($buffercache_stat{$db}{$rel}{pages}) ]}</td><td>" . &pretty_print_size($buffercache_stat{$db}{$rel}{buffered}) . "</td><td>@{[ &html_escape($buffercache_stat{$db}{$rel}{'buffers %'}) ]}</td><td>@{[ &html_escape($buffercache_stat{$db}{$rel}{'relation %'}) ]}</td></tr>\n";
 			}
 			$rank++;
 			if ($table_data) {
@@ -4406,7 +4406,7 @@ sub pg_relation_buffercache_report
 	if ($data_info{$id}{name} eq 'statio-buffercache') {
 		my $rank = 1;
 		foreach my $rel (sort {$buffercache_stat{$db}{$b}{buffers} <=> $buffercache_stat{$db}{$a}{buffers}} keys %{$buffercache_stat{$db}}) {
-			next if (($#INCLUDE_TB >= 0) && !grep(/^$rel$/, @INCLUDE_TB));
+			next if (($#INCLUDE_TB >= 0) && !grep($_ eq $rel, @INCLUDE_TB));
 			last if ($TOP_STAT && ($rank > $TOP_STAT));
 			if (!$buffercache_stat{$db}{$rel}{buffers} && !$buffercache_stat{$db}{$rel}{pages} && !$buffercache_stat{$db}{$rel}{buffered}) {
 				next;
@@ -4449,7 +4449,7 @@ sub pg_statio_user_indexes
 
 		# timestamp | dbname | relid | indexrelid | schemaname | relname | indexrelname | idx_blks_read | idx_blks_hit
 
-		next if (($#INCLUDE_DB >= 0) && (!grep($data[1] =~ /^$_$/, @INCLUDE_DB)));
+		next if (($#INCLUDE_DB >= 0) && (!grep($data[1] eq $_, @INCLUDE_DB)));
 
 		$data[6] = "$data[4].$data[5].$data[6]";
 
@@ -4495,19 +4495,19 @@ sub pg_statio_user_indexes_report
 		}
 		print qq{
 <ul id="slides">
-<li class="slide active-slide" id="$data_info{$id}{name}-slide">
-      <div id="$data_info{$id}{name}"><br/><br/><br/><br/></div>
+<li class="slide active-slide" id="@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}-slide">
+      <div id="@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}"><br/><br/><br/><br/></div>
 <div class="row">
     <div class="col-md-12">
       <div class="panel panel-default">
       <div class="panel-heading">
-	<h2>$data_info{$id}{menu} on $db database indexes</h2>
-	<p>$data_info{$id}{description}</p>
+	<h2>@{[ &html_escape($data_info{$id}{menu}) ]} on @{[ &html_escape($db) ]} database indexes</h2>
+	<p>@{[ &html_escape($data_info{$id}{description}) ]}</p>
       </div>
       <div class="panel-body">
-	<div class="analysis-item row-fluid" id="$db-$data_info{$id}{name}">
+	<div class="analysis-item row-fluid" id="@{[ &html_escape(@{[ &html_escape($db) ]}) ]}-@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}">
 		<div class="span11">
-			<table class="table table-striped sortable" id="$db-$data_info{$id}{name}-table">
+			<table class="table table-striped sortable" id="@{[ &html_escape(@{[ &html_escape($db) ]}) ]}-@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}-table">
 				<thead>
 					<tr>
 						$table_header
@@ -4518,12 +4518,12 @@ sub pg_statio_user_indexes_report
 		my $found_table_stat = 0;
 		foreach my $idx (sort keys %{$all_statio_user_indexes{$db}}) {
 			next if ($idx eq 'all');
-			next if (($#INCLUDE_TB >= 0) && !grep(/^$idx$/, @INCLUDE_TB));
+			next if (($#INCLUDE_TB >= 0) && !grep($_ eq $idx, @INCLUDE_TB));
 			my $table_data = '';
 			if (!$all_statio_user_indexes{$db}{$idx}{idx_blks_read} && !$all_statio_user_indexes{$db}{$idx}{idx_blks_hit}) {
 				next;
 			}
-			$table_data = qq{<tr><th>$idx</th><td>$all_statio_user_indexes{$db}{$idx}{idx_blks_read}</td><td>$all_statio_user_indexes{$db}{$idx}{idx_blks_hit}</td></tr>};
+			$table_data = qq{<tr><th>@{[ &html_escape($idx) ]}</th><td>@{[ &html_escape($all_statio_user_indexes{$db}{$idx}{idx_blks_read}) ]}</td><td>@{[ &html_escape($all_statio_user_indexes{$db}{$idx}{idx_blks_hit}) ]}</td></tr>};
 			if ($table_data) {
 				print $table_data;
 				$found_table_stat = 1;
@@ -4787,17 +4787,17 @@ sub stat_io_print_notice
 
 	print qq{
 <ul id="slides">
-<li class="slide active-slide" id="$data_info->{$id}{name}-slide">
-      <div id="$data_info->{$id}{name}"><br/><br/><br/><br/></div>
+<li class="slide active-slide" id="@{[ &html_escape(@{[ &html_escape($data_info->{$id}{name}) ]}) ]}-slide">
+      <div id="@{[ &html_escape(@{[ &html_escape($data_info->{$id}{name}) ]}) ]}"><br/><br/><br/><br/></div>
       <div class="row">
             <div class="col-md-12">
               <div class="panel panel-default">
               <div class="panel-heading">
-              <h2>$data_info->{$id}{title}</h2>
-		<p>$data_info->{$id}{description}</p>
+              <h2>@{[ &html_escape($data_info->{$id}{title}) ]}</h2>
+		<p>@{[ &html_escape($data_info->{$id}{description}) ]}</p>
               </div>
               <div class="panel-body">
-		<div class="jqplot-graph linegraph"><blockquote>$notice</blockquote></div>
+		<div class="jqplot-graph linegraph"><blockquote>@{[ &html_escape($notice) ]}</blockquote></div>
               </div>
               </div>
             </div>
@@ -4936,7 +4936,7 @@ sub stat_io_latency_graph
 	if (!$total_time)
 	{
 		my $param = $data_info->{$id}{timing} || 'track_io_timing';
-		&stat_io_print_notice($id, $data_info, "<b>NO TIMING DATA</b>: $total_ops operations reported without any timing, $param seems to be disabled.");
+		&stat_io_print_notice($id, $data_info, "<b>NO TIMING DATA</b>: @{[ &html_escape($total_ops) ]} operations reported without any timing, @{[ &html_escape($param) ]} seems to be disabled.");
 		return 1;
 	}
 
@@ -5393,7 +5393,7 @@ sub pg_stat_connections_report
 		if ($ACTION eq 'database-connections') {
 			foreach my $db (@global_databases) {
 				next if (($db_glob ne 'all') && ($db ne $db_glob));
-				next if (($db ne 'all') && ($#INCLUDE_DB >= 0) && (!grep($db =~ /^$_$/, @INCLUDE_DB)));
+				next if (($db ne 'all') && ($#INCLUDE_DB >= 0) && (!grep($db eq $_, @INCLUDE_DB)));
 				$connections_stat{$db}{total} .= '[' . ($time - $tz) . ',' . ($all_stat_connections{$time}{$db}{total}||0) . '],';
 				$connections_stat{$db}{active} .= '[' . ($time - $tz) . ',' . ($all_stat_connections{$time}{$db}{active}||0) . '],';
 				$connections_stat{$db}{waiting} .= '[' . ($time - $tz) . ',' . ($all_stat_connections{$time}{$db}{waiting}||0) . '],';
@@ -5414,7 +5414,7 @@ sub pg_stat_connections_report
 	if (scalar keys %connections_stat > 0) {
 		foreach my $db (sort keys %connections_stat) {
 			next if ($db ne $db_glob);
-			next if (($db ne 'all') && ($#INCLUDE_DB >= 0) && (!grep($db =~ /^$_$/, @INCLUDE_DB)));
+			next if (($db ne 'all') && ($#INCLUDE_DB >= 0) && (!grep($db eq $_, @INCLUDE_DB)));
 			$connections_stat{$db}{total} =~ s/,$//;
 			$connections_stat{$db}{active} =~ s/,$//;
 			$connections_stat{$db}{waiting} =~ s/,$//;
@@ -5452,7 +5452,7 @@ sub pg_stat_user_functions
 
 		# timestamp | datname | funcid | schemaname | funcname | calls | total_time | self_time
 
-		next if (($#INCLUDE_DB >= 0) && (!grep($data[1] =~ /^$_$/, @INCLUDE_DB)));
+		next if (($#INCLUDE_DB >= 0) && (!grep($data[1] eq $_, @INCLUDE_DB)));
 
 		push(@start_vals, @data) if ($#start_vals < 0);
 
@@ -5499,13 +5499,13 @@ sub pg_stat_user_functions_report
     <div class="col-md-12">
       <div class="panel panel-default">
       <div class="panel-heading">
-	<h2>$data_info{$id}{menu} on $db database</h2>
-	<p>$data_info{$id}{description}</p>
+	<h2>@{[ &html_escape($data_info{$id}{menu}) ]} on @{[ &html_escape($db) ]} database</h2>
+	<p>@{[ &html_escape($data_info{$id}{description}) ]}</p>
       </div>
       <div class="panel-body">
-	<div class="analysis-item row-fluid" id="$db-$data_info{$id}{name}">
+	<div class="analysis-item row-fluid" id="@{[ &html_escape(@{[ &html_escape($db) ]}) ]}-@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}">
 		<div class="span11">
-			<table class="table table-striped sortable" id="$db-$data_info{$id}{name}-table">
+			<table class="table table-striped sortable" id="@{[ &html_escape(@{[ &html_escape($db) ]}) ]}-@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}-table">
 				<thead>
 					<tr>
 					$table_header
@@ -5521,7 +5521,7 @@ sub pg_stat_user_functions_report
 			foreach ('calls','total_time','self_time') {
 				$all_stat_user_functions{$db}{$fct}{$_} ||= 0;
 			}
-			print "<tr><th>$fct</th><td>$all_stat_user_functions{$db}{$fct}{calls}</td><td>" . &format_duration($all_stat_user_functions{$db}{$fct}{total_time}) . "</td><td>" . &format_duration($all_stat_user_functions{$db}{$fct}{self_time}) . "</td></tr>\n";
+			print "<tr><th>@{[ &html_escape($fct) ]}</th><td>@{[ &html_escape($all_stat_user_functions{$db}{$fct}{calls}) ]}</td><td>" . &format_duration($all_stat_user_functions{$db}{$fct}{total_time}) . "</td><td>" . &format_duration($all_stat_user_functions{$db}{$fct}{self_time}) . "</td></tr>\n";
 		}
 		print qq{
 				</tbody>
@@ -5734,7 +5734,7 @@ sub pgbouncer_stats_report
 		next if ($id ne $ID_ACTION);
 		foreach my $db (sort {$a cmp $b} keys %pgbouncer_stat) {
 			next if ($DATABASE && ($db ne $DATABASE));
-			next if (($db ne 'all') && ($#INCLUDE_DB >= 0) && (!grep($db =~ /^$_$/, @INCLUDE_DB)));
+			next if (($db ne 'all') && ($#INCLUDE_DB >= 0) && (!grep($db eq $_, @INCLUDE_DB)));
 			next if ($db eq 'all');
 			next if ($db =~ /\//);
 			if ($data_info{$id}{name} eq 'pgbouncer-connections') {
@@ -5798,12 +5798,12 @@ sub show_diff
             <div class="col-md-12">
               <div class="panel panel-default">
               <div class="panel-heading">
-                <h4>Change on $date</h4>
+                <h4>Change on @{[ &html_escape($date) ]}</h4>
               </div>
               <div class="panel-body">
                 <div class="analysis-item row-fluid">
                         <div class="span11">
-                                <pre>$diff{$k}</pre>
+                                <pre>@{[ &html_escape($diff{$k}) ]}</pre>
                         </div>
                 </div>
               </div>
@@ -5856,7 +5856,7 @@ sub pgbouncer_ini_report
 	if (!$output) {
 		$output = '<div class="flotr-graph"><blockquote><b>NO DATASET</b></blockquote></div>';
 	} else {
-		$output = "<div style=\"white-space: pre\">\n$output</div>\n";
+		$output = "<div style=\"white-space: pre\">\n@{[ &html_escape($output) ]}</div>\n";
 	}
 	my $id = &get_data_id('cluster-pgbouncer', %data_info);
 	print qq{
@@ -5867,8 +5867,8 @@ sub pgbouncer_ini_report
             <div class="col-md-12">
               <div class="panel panel-default">
               <div class="panel-heading">
-		<h2>$data_info{$id}{menu}</h2>
-		<p>$data_info{$id}{description}</p>
+		<h2>@{[ &html_escape($data_info{$id}{menu}) ]}</h2>
+		<p>@{[ &html_escape($data_info{$id}{description}) ]}</p>
               </div>
               <div class="panel-body">
 		<div class="analysis-item row-fluid" id="cluster-pgbouncer-report">
@@ -5976,7 +5976,7 @@ sub pgbouncer_req_stats_report
 		foreach my $db (sort {$a cmp $b} keys %pgbouncer_stat) {
 			next if ($DATABASE && ($db ne $DATABASE));
 			next if ($db eq 'all');
-			next if (($db ne 'all') && ($#INCLUDE_DB >= 0) && (!grep($db =~ /^$_$/, @INCLUDE_DB)));
+			next if (($db ne 'all') && ($#INCLUDE_DB >= 0) && (!grep($db eq $_, @INCLUDE_DB)));
 			if ($data_info{$id}{name} eq 'pgbouncer-duration') {
 				# Assure backward compatibility with old data or cache file with
 				# pgbouncer < 1.8 avg_query have been renamed into avg_query_time
@@ -6040,7 +6040,7 @@ sub pg_class_size
 
 		# timestamp | dbname | nspname | relname | relkind | reltuples | relpages | relsize
 
-		next if (($#INCLUDE_DB >= 0) && (!grep($data[1] =~ /^$_$/, @INCLUDE_DB)));
+		next if (($#INCLUDE_DB >= 0) && (!grep($data[1] eq $_, @INCLUDE_DB)));
 
 		my $size = $data[6]*8192;
 		$size = $data[7] if ($#data == 7);
@@ -6061,7 +6061,7 @@ sub pg_class_size
 	if ($ACTION eq 'database-info') {
 		foreach my $db (sort keys %total_class) {
 			next if ($DATABASE && ($db ne $DATABASE));
-			next if (($db ne 'all') && ($#INCLUDE_DB >= 0) && (!grep($db =~ /^$_$/, @INCLUDE_DB)));
+			next if (($db ne 'all') && ($#INCLUDE_DB >= 0) && (!grep($db eq $_, @INCLUDE_DB)));
 			# Count the number of object
 			foreach my $k (sort keys %RELKIND) {
 				if (exists $total_class{$db}{$k}) {
@@ -6112,19 +6112,19 @@ sub pg_class_size_report
 		}
 		print qq{
 <ul id="slides">
-<li class="slide active-slide" id="$data_info{$id}{name}-slide">
-      <div id="$data_info{$id}{name}"><br/><br/><br/><br/></div>
+<li class="slide active-slide" id="@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}-slide">
+      <div id="@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}"><br/><br/><br/><br/></div>
 <div class="row">
     <div class="col-md-12">
       <div class="panel panel-default">
       <div class="panel-heading">
-	<h2>$data_info{$id}{menu} on $db database $kind</h2>
-	<p>$data_info{$id}{description}</p>
+	<h2>@{[ &html_escape($data_info{$id}{menu}) ]} on @{[ &html_escape($db) ]} database @{[ &html_escape($kind) ]}</h2>
+	<p>@{[ &html_escape($data_info{$id}{description}) ]}</p>
       </div>
       <div class="panel-body">
-	<div class="analysis-item row-fluid" id="$db-$data_info{$id}{name}">
+	<div class="analysis-item row-fluid" id="@{[ &html_escape(@{[ &html_escape($db) ]}) ]}-@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}">
 		<div class="span11">
-			<table class="table table-striped sortable" id="$db-$data_info{$id}{name}-table">
+			<table class="table table-striped sortable" id="@{[ &html_escape(@{[ &html_escape($db) ]}) ]}-@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}-table">
 				<thead>
 					<tr>
 						$table_header
@@ -6139,21 +6139,21 @@ sub pg_class_size_report
 			my $colspan = ' colspan="5"';
 			foreach my $tb (sort {$all_class_size{$db}{$k}{$b}{size} <=> $all_class_size{$db}{$k}{$a}{size} } keys %{$all_class_size{$db}{$k}}) {
 				next if (!$all_class_size{$db}{$k}{$tb}{size} && !$all_class_size{$db}{$k}{$tb}{tuples});
-				next if (($#INCLUDE_TB >= 0) && !grep(/^$tb$/, @INCLUDE_TB));
+				next if (($#INCLUDE_TB >= 0) && !grep($_ eq $tb, @INCLUDE_TB));
 				my $table_data = '';
 				if ($data_info{$id}{name} =~ /^(table|index)-size$/) {
 					$found_table_stat = 1;
 					foreach ('size','tuples','width') {
 						$all_class_size{$db}{$k}{$tb}{$_} ||= 0;
 					}
-					$table_data = "<tr><th>$tb</th><td>" . &pretty_print_size($all_class_size{$db}{$k}{$tb}{size}) . "</td><td>" . int($all_class_size{$db}{$k}{$tb}{tuples}) . "</td><td>$all_class_size{$db}{$k}{$tb}{width}</td></tr>\n";
+					$table_data = "<tr><th>@{[ &html_escape($tb) ]}</th><td>" . &pretty_print_size($all_class_size{$db}{$k}{$tb}{size}) . "</td><td>" . int($all_class_size{$db}{$k}{$tb}{tuples}) . "</td><td>@{[ &html_escape($all_class_size{$db}{$k}{$tb}{width}) ]}</td></tr>\n";
 				}
 				if ($table_data) {
 					print $table_data;
 				}
 			}
 			if (!$found_table_stat) {
-				print qq{<tr><td$colspan><div class="flotr-graph"><blockquote><b>NO DATASET</b></blockquote></div></td></tr>};
+				print qq{<tr><td@{[ &html_escape($colspan) ]}><div class="flotr-graph"><blockquote><b>NO DATASET</b></blockquote></div></td></tr>};
 			}
 		}
 		print qq{
@@ -6190,7 +6190,7 @@ sub pg_stat_locks
 
 		# timestamp|database|label|(type|mode|granted)|count
 
-		next if (($#INCLUDE_DB >= 0) && (!grep($data[1] =~ /^$_$/, @INCLUDE_DB)));
+		next if (($#INCLUDE_DB >= 0) && (!grep($data[1] eq $_, @INCLUDE_DB)));
 
 		$data[3] = 'granted' if ($data[3] eq 't');
 		$data[3] = 'waiting' if ($data[3] eq 'f');
@@ -6269,7 +6269,7 @@ sub pg_stat_unused_indexes
 
 		# timestamp | dbname | schemaname | relname | indexrelname | index_code
 
-		next if (($#INCLUDE_DB >= 0) && (!grep($data[1] =~ /^$_$/, @INCLUDE_DB)));
+		next if (($#INCLUDE_DB >= 0) && (!grep($data[1] eq $_, @INCLUDE_DB)));
 
 		push(@{$all_stat_unused_indexes{$data[1]}},  [ ($data[2], $data[3], $data[4], $data[5]) ] );
 	}
@@ -6298,19 +6298,19 @@ sub pg_stat_unused_indexes_report
 	}
 	print qq{
 <ul id="slides">
-<li class="slide active-slide" id="$data_info{$id}{name}-slide">
-      <div id="$data_info{$id}{name}"><br/><br/><br/><br/></div>
+<li class="slide active-slide" id="@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}-slide">
+      <div id="@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}"><br/><br/><br/><br/></div>
 <div class="row">
     <div class="col-md-12">
       <div class="panel panel-default">
       <div class="panel-heading">
-	<h2>$data_info{$id}{menu} on $db database</h2>
-	<p>$data_info{$id}{description}</p>
+	<h2>@{[ &html_escape($data_info{$id}{menu}) ]} on @{[ &html_escape($db) ]} database</h2>
+	<p>@{[ &html_escape($data_info{$id}{description}) ]}</p>
       </div>
       <div class="panel-body">
-	<div class="analysis-item row-fluid" id="$db-$data_info{$id}{name}">
+	<div class="analysis-item row-fluid" id="@{[ &html_escape(@{[ &html_escape($db) ]}) ]}-@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}">
 		<div class="span11">
-			<table class="table table-striped" id="$db-$data_info{$id}{name}-table">
+			<table class="table table-striped" id="@{[ &html_escape(@{[ &html_escape($db) ]}) ]}-@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}-table">
 				<thead>
 					<tr>
 					$table_header
@@ -6319,7 +6319,7 @@ sub pg_stat_unused_indexes_report
 				<tbody>
 };
 	foreach my $r (@{$all_stat_unused_indexes{$db}}) {
-		print '<tr><td>', join('</td><td>', @$r), "</td></tr>\n";
+		print '<tr><td>', join('</td><td>', map { &html_escape($_) } @$r), "</td></tr>\n";
 	}
 	print qq{
 				</tbody>
@@ -6358,7 +6358,7 @@ sub pg_stat_redundant_indexes
 
 		# timestamp | dbname | contained | containing
 
-		next if (($#INCLUDE_DB >= 0) && (!grep($data[1] =~ /^$_$/, @INCLUDE_DB)));
+		next if (($#INCLUDE_DB >= 0) && (!grep($data[1] eq $_, @INCLUDE_DB)));
 
 		push(@{$all_stat_redundant_indexes{$data[1]}}, [ ($data[2], $data[3]) ] );
 	}
@@ -6384,19 +6384,19 @@ sub pg_stat_redundant_indexes_report
 	}
 	print qq{
 <ul id="slides">
-<li class="slide active-slide" id="$data_info{$id}{name}-slide">
-      <div id="$data_info{$id}{name}"><br/><br/><br/><br/></div>
+<li class="slide active-slide" id="@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}-slide">
+      <div id="@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}"><br/><br/><br/><br/></div>
 <div class="row">
     <div class="col-md-12">
       <div class="panel panel-default">
       <div class="panel-heading">
-	<h2>$data_info{$id}{menu} on $db database</h2>
-	<p>$data_info{$id}{description}</p>
+	<h2>@{[ &html_escape($data_info{$id}{menu}) ]} on @{[ &html_escape($db) ]} database</h2>
+	<p>@{[ &html_escape($data_info{$id}{description}) ]}</p>
       </div>
       <div class="panel-body">
-	<div class="analysis-item row-fluid" id="$db-$data_info{$id}{name}">
+	<div class="analysis-item row-fluid" id="@{[ &html_escape(@{[ &html_escape($db) ]}) ]}-@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}">
 		<div class="span11">
-			<table class="table table-striped" id="$db-$data_info{$id}{name}-table">
+			<table class="table table-striped" id="@{[ &html_escape(@{[ &html_escape($db) ]}) ]}-@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}-table">
 				<thead>
 					<tr>
 					$table_header
@@ -6405,7 +6405,7 @@ sub pg_stat_redundant_indexes_report
 				<tbody>
 };
 	foreach my $r (@{$all_stat_redundant_indexes{$db}}) {
-		print '<tr><td>', join('</td><td>', @$r), "</td></tr>\n";
+		print '<tr><td>', join('</td><td>', map { &html_escape($_) } @$r), "</td></tr>\n";
 	}
 	print qq{
 				</tbody>
@@ -6440,7 +6440,7 @@ sub pg_stat_missing_fkindexes
 
 		# timestamp | dbname | relname | ddl
 
-		next if (($#INCLUDE_DB >= 0) && (!grep($data[1] =~ /^$_$/, @INCLUDE_DB)));
+		next if (($#INCLUDE_DB >= 0) && (!grep($data[1] eq $_, @INCLUDE_DB)));
 
 		push(@{$all_stat_missing_fkindexes{$data[1]}}, [ ($data[2], $data[3]) ] );
 	}
@@ -6466,19 +6466,19 @@ sub pg_stat_missing_fkindexes_report
 	}
 	print qq{
 <ul id="slides">
-<li class="slide active-slide" id="$data_info{$id}{name}-slide">
-      <div id="$data_info{$id}{name}"><br/><br/><br/><br/></div>
+<li class="slide active-slide" id="@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}-slide">
+      <div id="@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}"><br/><br/><br/><br/></div>
 <div class="row">
     <div class="col-md-12">
       <div class="panel panel-default">
       <div class="panel-heading">
-	<h2>$data_info{$id}{menu} on $db database</h2>
-	<p>$data_info{$id}{description}</p>
+	<h2>@{[ &html_escape($data_info{$id}{menu}) ]} on @{[ &html_escape($db) ]} database</h2>
+	<p>@{[ &html_escape($data_info{$id}{description}) ]}</p>
       </div>
       <div class="panel-body">
-	<div class="analysis-item row-fluid" id="$db-$data_info{$id}{name}">
+	<div class="analysis-item row-fluid" id="@{[ &html_escape(@{[ &html_escape($db) ]}) ]}-@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}">
 		<div class="span11">
-			<table class="table table-striped" id="$db-$data_info{$id}{name}-table">
+			<table class="table table-striped" id="@{[ &html_escape(@{[ &html_escape($db) ]}) ]}-@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}-table">
 				<thead>
 					<tr>
 					$table_header
@@ -6487,7 +6487,7 @@ sub pg_stat_missing_fkindexes_report
 				<tbody>
 };
 	foreach my $r (@{$all_stat_missing_fkindexes{$db}}) {
-		print '<tr><td>', join('</td><td>', @$r), "</td></tr>\n";
+		print '<tr><td>', join('</td><td>', map { &html_escape($_) } @$r), "</td></tr>\n";
 	}
 	print qq{
 				</tbody>
@@ -6519,7 +6519,7 @@ sub pg_stat_count_indexes
 		next if (!$l);
 		my @data = split(/;/, $l);
 
-		next if (($#INCLUDE_DB >= 0) && (!grep($data[1] =~ /^$_$/, @INCLUDE_DB)));
+		next if (($#INCLUDE_DB >= 0) && (!grep($data[1] eq $_, @INCLUDE_DB)));
 
 		# timestamp | dbname | schema | table | count
 		$all_stat_count_indexes{$data[1]}{$data[2]}{$data[3]} = $data[4];
@@ -6539,24 +6539,24 @@ sub pg_stat_count_indexes_report
 	foreach my $db (sort keys %all_stat_count_indexes)
 	{
 		next if ($db ne $dbname);
-		next if (($db ne 'all') && ($#INCLUDE_DB >= 0) && (!grep($db =~ /^$_$/, @INCLUDE_DB)));
+		next if (($db ne 'all') && ($#INCLUDE_DB >= 0) && (!grep($db eq $_, @INCLUDE_DB)));
 
 		my $id = &get_data_id('count-index', %data_info);
 		print qq{
 <ul id="slides">
-<li class="slide active-slide" id="$data_info{$id}{name}-slide">
-      <div id="$data_info{$id}{name}"><br/><br/><br/><br/></div>
+<li class="slide active-slide" id="@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}-slide">
+      <div id="@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}"><br/><br/><br/><br/></div>
 <div class="row">
     <div class="col-md-12">
       <div class="panel panel-default">
       <div class="panel-heading">
-	<h2>$data_info{$id}{menu} on $db database</h2>
-	<p>$data_info{$id}{description}</p>
+	<h2>@{[ &html_escape($data_info{$id}{menu}) ]} on @{[ &html_escape($db) ]} database</h2>
+	<p>@{[ &html_escape($data_info{$id}{description}) ]}</p>
       </div>
       <div class="panel-body">
-	<div class="analysis-item row-fluid" id="$db-$data_info{$id}{name}">
+	<div class="analysis-item row-fluid" id="@{[ &html_escape(@{[ &html_escape($db) ]}) ]}-@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}">
 		<div class="span11">
-			<table class="table table-striped sortable" id="$db-$data_info{$id}{name}-table">
+			<table class="table table-striped sortable" id="@{[ &html_escape(@{[ &html_escape($db) ]}) ]}-@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}-table">
 				<thead>
 					<tr>
 					<th>Schema</th>
@@ -6569,7 +6569,7 @@ sub pg_stat_count_indexes_report
 		foreach my $s (sort keys %{$all_stat_count_indexes{$db}}) {
 			foreach my $t (sort keys %{$all_stat_count_indexes{$db}{$s}}) {
 				next if ($all_stat_count_indexes{$db}{$s}{$t} > $MAX_INDEXES);
-				print "<tr><td>$s</td><td>$t</td><td>$all_stat_count_indexes{$db}{$s}{$t}</td></tr>\n";
+				print "<tr><td>@{[ &html_escape($s) ]}</td><td>@{[ &html_escape($t) ]}</td><td>@{[ &html_escape($all_stat_count_indexes{$db}{$s}{$t}) ]}</td></tr>\n";
 			}
 		}
 		print qq{
@@ -6588,13 +6588,13 @@ sub pg_stat_count_indexes_report
     <div class="col-md-12">
       <div class="panel panel-default">
       <div class="panel-heading">
-	<h2>$data_info{$id}{menu} on $db database</h2>
-	<p>$data_info{$id}{description}</p>
+	<h2>@{[ &html_escape($data_info{$id}{menu}) ]} on @{[ &html_escape($db) ]} database</h2>
+	<p>@{[ &html_escape($data_info{$id}{description}) ]}</p>
       </div>
       <div class="panel-body">
-	<div class="analysis-item row-fluid" id="$db-$data_info{$id}{name}">
+	<div class="analysis-item row-fluid" id="@{[ &html_escape(@{[ &html_escape($db) ]}) ]}-@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}">
 		<div class="span11">
-			<table class="table table-striped" id="$db-$data_info{$id}{name}-table">
+			<table class="table table-striped" id="@{[ &html_escape(@{[ &html_escape($db) ]}) ]}-@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}-table">
 				<thead>
 					<tr>
 					<th>Schema</th>
@@ -6606,7 +6606,7 @@ sub pg_stat_count_indexes_report
 		foreach my $s (sort keys %{$all_stat_count_indexes{$db}}) {
 			foreach my $t (sort keys %{$all_stat_count_indexes{$db}{$s}}) {
 				next if ($all_stat_count_indexes{$db}{$s}{$t} > 0);
-				print "<tr><td>$s</td><td>$t</td></tr>\n";
+				print "<tr><td>@{[ &html_escape($s) ]}</td><td>@{[ &html_escape($t) ]}</td></tr>\n";
 			}
 		}
 		print qq{
@@ -6640,7 +6640,7 @@ sub pg_stat_ext
 		next if (!$l);
 		my @data = split(/;/, $l);
 
-		next if (($#INCLUDE_DB >= 0) && (!grep($data[1] =~ /^$_$/, @INCLUDE_DB)));
+		next if (($#INCLUDE_DB >= 0) && (!grep($data[1] eq $_, @INCLUDE_DB)));
 
 		# timestamp | dbname | schemaname | tablename | stats_schemaname | stats_name | stats_owner | attnames | kinds
 		push(@{$all_stat_extended_statistics{$data[1]}}, [ ($data[4], $data[5], $data[8], $data[7], $data[2], $data[3]) ] );
@@ -6661,20 +6661,20 @@ sub pg_stat_ext_report
 
 	foreach my $db (sort keys %all_stat_extended_statistics) {
 		next if ($db ne $dbname);
-		next if (($db ne 'all') && ($#INCLUDE_DB >= 0) && (!grep($db =~ /^$_$/, @INCLUDE_DB)));
+		next if (($db ne 'all') && ($#INCLUDE_DB >= 0) && (!grep($db eq $_, @INCLUDE_DB)));
 		print qq{
 <ul id="slides">
 <div class="row">
     <div class="col-md-12">
       <div class="panel panel-default">
       <div class="panel-heading">
-	<h2>$data_info{$id}{menu} on $db database</h2>
-	<p>$data_info{$id}{description}</p>
+	<h2>@{[ &html_escape($data_info{$id}{menu}) ]} on @{[ &html_escape($db) ]} database</h2>
+	<p>@{[ &html_escape($data_info{$id}{description}) ]}</p>
       </div>
       <div class="panel-body">
-	<div class="analysis-item row-fluid" id="$db-$data_info{$id}{name}">
+	<div class="analysis-item row-fluid" id="@{[ &html_escape(@{[ &html_escape($db) ]}) ]}-@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}">
 		<div class="span11">
-			<table class="table table-striped" id="$db-$data_info{$id}{name}-table">
+			<table class="table table-striped" id="@{[ &html_escape(@{[ &html_escape($db) ]}) ]}-@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}-table">
 				<thead>
 					<tr>
 					<th>Table</th>
@@ -6691,7 +6691,7 @@ sub pg_stat_ext_report
 			map { s/(.*)/$stat_kinds{$1}/; } @skind;
 			$r->[3] =~ s/\{//;
 			$r->[3] =~ s/\}//;
-			print "<tr><td>$r->[4].$r->[5]</td><td>CREATE STATISTICS $r->[0].$r->[1] (", join(',', @skind), ") ON $r->[3] FROM $r->[4].$r->[5];</td></tr>\n";
+			print "<tr><td>@{[ &html_escape($r->[4]) ]}.@{[ &html_escape($r->[5]) ]}</td><td>CREATE STATISTICS @{[ &html_escape($r->[0]) ]}.@{[ &html_escape($r->[1]) ]} (", join(',', @skind), ") ON @{[ &html_escape($r->[3]) ]} FROM @{[ &html_escape($r->[4]) ]}.@{[ &html_escape($r->[5]) ]};</td></tr>\n";
 		}
 		print qq{
 				</tbody>
@@ -6744,7 +6744,7 @@ sub postgresql_conf_report
 	if (!$output) {
 		$output = '<div class="flotr-graph"><blockquote><b>NO DATASET</b></blockquote></div>';
 	} else {
-		$output = "<div style=\"white-space: pre\">\n$output</div>\n";
+		$output = "<div style=\"white-space: pre\">\n@{[ &html_escape($output) ]}</div>\n";
 	}
 	my $id = &get_data_id('cluster-pgconf', %data_info);
 	print qq{
@@ -6755,8 +6755,8 @@ sub postgresql_conf_report
             <div class="col-md-12">
               <div class="panel panel-default">
               <div class="panel-heading">
-		<h2>$data_info{$id}{menu}</h2>
-		<p>$data_info{$id}{description}</p>
+		<h2>@{[ &html_escape($data_info{$id}{menu}) ]}</h2>
+		<p>@{[ &html_escape($data_info{$id}{description}) ]}</p>
               </div>
               <div class="panel-body">
 		<div class="analysis-item row-fluid" id="cluster-pgconf-report">
@@ -6819,7 +6819,7 @@ sub recovery_conf_report
 	if (!$output) {
 		$output = '<div class="flotr-graph"><blockquote><b>NO DATASET</b></blockquote></div>';
 	} else {
-		$output = "<div style=\"white-space: pre\">\n$output</div>\n";
+		$output = "<div style=\"white-space: pre\">\n@{[ &html_escape($output) ]}</div>\n";
 	}
 	my $id = &get_data_id('cluster-recoveryconf', %data_info);
 	print qq{
@@ -6830,8 +6830,8 @@ sub recovery_conf_report
             <div class="col-md-12">
               <div class="panel panel-default">
               <div class="panel-heading">
-		<h2>$data_info{$id}{menu}</h2>
-		<p>$data_info{$id}{description}</p>
+		<h2>@{[ &html_escape($data_info{$id}{menu}) ]}</h2>
+		<p>@{[ &html_escape($data_info{$id}{description}) ]}</p>
               </div>
               <div class="panel-body">
 		<div class="analysis-item row-fluid" id="cluster-ercoveryconf-report">
@@ -6895,7 +6895,7 @@ sub postgresql_auto_conf_report
 	if (!$output) {
 		$output = '<div class="flotr-graph"><blockquote><b>NO DATASET</b></blockquote></div>';
 	} else {
-		$output = "<div style=\"white-space: pre\">\n$output</div>\n";
+		$output = "<div style=\"white-space: pre\">\n@{[ &html_escape($output) ]}</div>\n";
 	}
 	my $id = &get_data_id('cluster-alterconf', %data_info);
 	print qq{
@@ -6906,8 +6906,8 @@ sub postgresql_auto_conf_report
             <div class="col-md-12">
               <div class="panel panel-default">
               <div class="panel-heading">
-		<h2>$data_info{$id}{menu}</h2>
-		<p>$data_info{$id}{description}</p>
+		<h2>@{[ &html_escape($data_info{$id}{menu}) ]}</h2>
+		<p>@{[ &html_escape($data_info{$id}{description}) ]}</p>
               </div>
               <div class="panel-body">
 		<div class="analysis-item row-fluid" id="cluster-alterconf-report">
@@ -6972,7 +6972,7 @@ sub pg_hba_conf_report
 	if (!$output) {
 		$output = '<div class="flotr-graph"><blockquote><b>NO DATASET</b></blockquote></div>';
 	} else {
-		$output = "<div style=\"white-space: pre\">\n$output</div>\n";
+		$output = "<div style=\"white-space: pre\">\n@{[ &html_escape($output) ]}</div>\n";
 	}
 
 	my $id = &get_data_id('cluster-pghba', %data_info);
@@ -6985,8 +6985,8 @@ sub pg_hba_conf_report
             <div class="col-md-12">
               <div class="panel panel-default">
               <div class="panel-heading">
-		<h2>$data_info{$id}{menu}</h2>
-		<p>$data_info{$id}{description}</p>
+		<h2>@{[ &html_escape($data_info{$id}{menu}) ]}</h2>
+		<p>@{[ &html_escape($data_info{$id}{description}) ]}</p>
               </div>
               <div class="panel-body">
 		<div class="analysis-item row-fluid" id="cluster-pghba-report">
@@ -7050,7 +7050,7 @@ sub pg_ident_conf_report
 	if (!$output) {
 		$output = '<div class="flotr-graph"><blockquote><b>NO DATASET</b></blockquote></div>';
 	} else {
-		$output = "<div style=\"white-space: pre\">\n$output</div>\n";
+		$output = "<div style=\"white-space: pre\">\n@{[ &html_escape($output) ]}</div>\n";
 	}
 	my $id = &get_data_id('cluster-pgident', %data_info);
 	print qq{
@@ -7062,8 +7062,8 @@ sub pg_ident_conf_report
             <div class="col-md-12">
               <div class="panel panel-default">
               <div class="panel-heading">
-		<h2>$data_info{$id}{menu}</h2>
-		<p>$data_info{$id}{description}</p>
+		<h2>@{[ &html_escape($data_info{$id}{menu}) ]}</h2>
+		<p>@{[ &html_escape($data_info{$id}{description}) ]}</p>
               </div>
               <div class="panel-body">
 		<div class="analysis-item row-fluid" id="cluster-pgident-report">
@@ -7145,25 +7145,25 @@ sub pg_settings_report
 		$output = '<div class="flotr-graph"><blockquote><b>NO DATASET</b></blockquote></div>';
 	} else {
 		foreach my $lbl (sort keys %all_settings) {
-			$output .= "<tr><th colspan=\"5\">$lbl</th></tr>\n";
+			$output .= "<tr><th colspan=\"5\">@{[ &html_escape($lbl) ]}</th></tr>\n";
 			$output .= "<tr><th>Name</th><th>Current</th><th>Unit</th><th>Reset val</th><th>Boot val</th><th>Pending restart</th></tr>\n";
 			foreach my $set (sort { lc($a) cmp lc($b) } keys %{$all_settings{$lbl}}) {
-				$output .= "<tr><td>$set</td><td>$all_settings{$lbl}{$set}{value}</td><td>$all_settings{$lbl}{$set}{unit}</td>";
+				$output .= "<tr><td>@{[ &html_escape($set) ]}</td><td>@{[ &html_escape($all_settings{$lbl}{$set}{value}) ]}</td><td>@{[ &html_escape($all_settings{$lbl}{$set}{unit}) ]}</td>";
 				if ($all_settings{$lbl}{$set}{resetval}) {
-					$output .= "<td>$all_settings{$lbl}{$set}{resetval}</td>";
+					$output .= "<td>@{[ &html_escape($all_settings{$lbl}{$set}{resetval}) ]}</td>";
 				} else {
 					$output .= "<td></td>";
 				}
 				if ($all_settings{$lbl}{$set}{bootval}) {
-					$output .= "<td>$all_settings{$lbl}{$set}{bootval}</td>";
+					$output .= "<td>@{[ &html_escape($all_settings{$lbl}{$set}{bootval}) ]}</td>";
 				} else {
 					$output .= "<td></td>";
 				}
 				if (exists $all_settings{$lbl}{$set}{pending_restart}) {
 					if ($all_settings{$lbl}{$set}{pending_restart} eq 't') {
-						$output .= "<td><b>$all_settings{$lbl}{$set}{pending_restart}</b></td>";
+						$output .= "<td><b>@{[ &html_escape($all_settings{$lbl}{$set}{pending_restart}) ]}</b></td>";
 					} else {
-						$output .= "<td>$all_settings{$lbl}{$set}{pending_restart}</td>";
+						$output .= "<td>@{[ &html_escape($all_settings{$lbl}{$set}{pending_restart}) ]}</td>";
 					}
 				} else {
 					$output .= "<td>n/a</td>";
@@ -7171,7 +7171,7 @@ sub pg_settings_report
 				$output .= "</tr>\n";
 			}
 		}
-		$output = "<table class=\"table table-striped\" id=\"$data_info{$id}{name}-table\"><tbody>\n$output</tbody></table>\n";
+		$output = "<table class=\"table table-striped\" id=\"$data_info{$id}{name}-table\"><tbody>\n@{[ &html_escape($output) ]}</tbody></table>\n";
 		%all_settings = ();
 	}
 	%all_settings = ();
@@ -7185,11 +7185,11 @@ sub pg_settings_report
             <div class="col-md-12">
               <div class="panel panel-default">
               <div class="panel-heading">
-		<h2>$data_info{$id}{menu}</h2>
-		<p>$data_info{$id}{description}</p>
+		<h2>@{[ &html_escape($data_info{$id}{menu}) ]}</h2>
+		<p>@{[ &html_escape($data_info{$id}{description}) ]}</p>
               </div>
               <div class="panel-body">
-		<div class="analysis-item row-fluid" id="$data_info{$id}{name}-report">
+		<div class="analysis-item row-fluid" id="@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}-report">
 			<div class="span11">
 				$output
 			</div>
@@ -7256,27 +7256,27 @@ sub pg_nondefault_settings_report
             <div class="col-md-12">
               <div class="panel panel-default">
               <div class="panel-heading">
-		<h2>$data_info{$id}{menu}</h2>
-		<p>$data_info{$id}{description}</p>
+		<h2>@{[ &html_escape($data_info{$id}{menu}) ]}</h2>
+		<p>@{[ &html_escape($data_info{$id}{description}) ]}</p>
               </div>
               <div class="panel-body">
-		<div class="analysis-item row-fluid" id="$data_info{$id}{name}-report">
+		<div class="analysis-item row-fluid" id="@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}-report">
 			<div class="span11">
-				<table class="table table-striped" id="$data_info{$id}{name}-table">
+				<table class="table table-striped" id="@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}-table">
 					<tbody>
 };
 	foreach my $lbl (sort keys %all_nondefault_settings) {
-		print "<tr><th colspan=\"5\">$lbl</th></tr>\n";
+		print "<tr><th colspan=\"5\">@{[ &html_escape($lbl) ]}</th></tr>\n";
 		print "<tr><th>Name</th><th>Current</th><th>Unit</th><th>Reset val</th><th>Boot val</th></tr>\n";
 		foreach my $set (sort { lc($a) cmp lc($b) } keys %{$all_nondefault_settings{$lbl}}) {
-			print "<tr><td>$set</td><td>$all_nondefault_settings{$lbl}{$set}{value}</td><td>$all_nondefault_settings{$lbl}{$set}{unit}</td>";
+			print "<tr><td>@{[ &html_escape($set) ]}</td><td>@{[ &html_escape($all_nondefault_settings{$lbl}{$set}{value}) ]}</td><td>@{[ &html_escape($all_nondefault_settings{$lbl}{$set}{unit}) ]}</td>";
 			if ($all_nondefault_settings{$lbl}{$set}{resetval}) {
-				print "<td>$all_nondefault_settings{$lbl}{$set}{resetval}</td>";
+				print "<td>@{[ &html_escape($all_nondefault_settings{$lbl}{$set}{resetval}) ]}</td>";
 			} else {
 				print "<td></td>";
 			}
 			if ($all_nondefault_settings{$lbl}{$set}{bootval}) {
-				print "<td>$all_nondefault_settings{$lbl}{$set}{bootval}</td>";
+				print "<td>@{[ &html_escape($all_nondefault_settings{$lbl}{$set}{bootval}) ]}</td>";
 			} else {
 				print "<td></td>";
 			}
@@ -7343,9 +7343,9 @@ sub pg_db_role_setting_report
 		$output = "<table class=\"table table-striped\" id=\"$data_info{$id}{name}-table\"><tbody>\n";
 		$output .= "<tr><th>Database</th><th>Role</th><th>Settings</th></tr>\n";
 		foreach my $db (sort keys %all_db_role_setting) {
-			next if (($db ne 'all') && ($#INCLUDE_DB >= 0) && (!grep($db =~ /^$_$/, @INCLUDE_DB)));
+			next if (($db ne 'all') && ($#INCLUDE_DB >= 0) && (!grep($db eq $_, @INCLUDE_DB)));
 			foreach my $set (sort { lc($a) cmp lc($b) } keys %{$all_db_role_setting{$db}}) {
-				$output .= "<tr><td>$db</td><td>$set</td><td>$all_db_role_setting{$db}{$set}</td></tr>\n";
+				$output .= "<tr><td>@{[ &html_escape($db) ]}</td><td>@{[ &html_escape($set) ]}</td><td>@{[ &html_escape($all_db_role_setting{$db}{$set}) ]}</td></tr>\n";
 			}
 		}
 		$output .= "</tbody></table>\n";
@@ -7361,11 +7361,11 @@ sub pg_db_role_setting_report
             <div class="col-md-12">
               <div class="panel panel-default">
               <div class="panel-heading">
-		<h2>$data_info{$id}{menu}</h2>
-		<p>$data_info{$id}{description}</p>
+		<h2>@{[ &html_escape($data_info{$id}{menu}) ]}</h2>
+		<p>@{[ &html_escape($data_info{$id}{description}) ]}</p>
               </div>
               <div class="panel-body">
-		<div class="analysis-item row-fluid" id="$data_info{$id}{name}-report">
+		<div class="analysis-item row-fluid" id="@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}-report">
 			<div class="span11">
 			$output
 			</div>
@@ -7435,7 +7435,7 @@ sub pg_database_buffercache_report
 	&set_cluster_total(\%all_database_buffercache, 'shared_buffers_used', 'database_loaded');
 	foreach my $t (sort keys %all_database_buffercache) {
 		foreach my $db (@global_databases) {
-			next if (($db ne 'all') && ($#INCLUDE_DB >= 0) && (!grep($db =~ /^$_$/, @INCLUDE_DB)));
+			next if (($db ne 'all') && ($#INCLUDE_DB >= 0) && (!grep($db eq $_, @INCLUDE_DB)));
 			$shared_stat{$db}{shared_buffers_used} .= '[' . ($t - $tz) . ',' . ($all_database_buffercache{$t}{$db}{shared_buffers_used}||0) . '],';
 			$shared_stat{$db}{database_loaded} .= '[' . ($t - $tz) . ',' . ($all_database_buffercache{$t}{$db}{database_loaded}||0) . '],';
 		}
@@ -7446,7 +7446,7 @@ sub pg_database_buffercache_report
 		if ($data_info{$id}{name} eq 'cluster-buffersused') {
 			my @graph_data = ();
 			foreach my $db (sort keys %shared_stat) {
-				next if (($db ne 'all') && ($#INCLUDE_DB >= 0) && (!grep($db =~ /^$_$/, @INCLUDE_DB)));
+				next if (($db ne 'all') && ($#INCLUDE_DB >= 0) && (!grep($db eq $_, @INCLUDE_DB)));
 				push(@{$data_info{$id}{legends}}, "% used by $db");
 				$shared_stat{$db}{shared_buffers_used} =~ s/,$//;
 				push(@graph_data, $shared_stat{$db}{shared_buffers_used});
@@ -7456,7 +7456,7 @@ sub pg_database_buffercache_report
 			my @graph_data = ();
 			foreach my $db (sort keys %shared_stat) {
 				next if ($db eq 'all');
-				next if (($db ne 'all') && ($#INCLUDE_DB >= 0) && (!grep($db =~ /^$_$/, @INCLUDE_DB)));
+				next if (($db ne 'all') && ($#INCLUDE_DB >= 0) && (!grep($db eq $_, @INCLUDE_DB)));
 				push(@{$data_info{$id}{legends}}, "% of $db");
 				$shared_stat{$db}{database_loaded} =~ s/,$//;
 				push(@graph_data, $shared_stat{$db}{database_loaded});
@@ -7738,7 +7738,7 @@ sub replication_slots_html
 	# Show the retained WAL size just after the active column
 	splice(@cols, 6, 0, 'retained_wal') if ($has_retained);
 	my $nactive = 0;
-	my $slots_infos = '<tr>' . join('', map { "<th>$labels{$_}</th>" } @cols) . "</tr>\n";
+	my $slots_infos = '<tr>' . join('', map { "<th>@{[ &html_escape($labels{$_}) ]}</th>" } @cols) . "</tr>\n";
 	foreach my $s (@slots)
 	{
 		$nactive++ if ($all_replication_slots{$t}{$s}{active} eq 't');
@@ -7768,9 +7768,9 @@ sub replication_slots_html
 				|| (($c eq 'conflicting') && ($val eq 'yes'))
 				|| (($c eq 'invalidation_reason') && ($val ne '-')))
 			{
-				$val = qq{<span class="text-danger"><b>$val</b></span>};
+				$val = qq{<span class="text-danger"><b>@{[ &html_escape($val) ]}</b></span>};
 			}
-			$slots_infos .= "<td>$val</td>";
+			$slots_infos .= "<td>@{[ &html_escape($val) ]}</td>";
 		}
 		$slots_infos .= "</tr>\n";
 	}
@@ -7791,10 +7791,10 @@ sub replication_slots_html
 		<div class="key-figures">
 		<ul>
 		<li></li>
-		<li><span class="figure">$nslots</span> <span class="figure-label">Replication slots</span></li>
-		<li><span class="figure">$ninactive</span> <span class="figure-label">Inactive slots</span></li>
+		<li><span class="figure">@{[ &html_escape($nslots) ]}</span> <span class="figure-label">Replication slots</span></li>
+		<li><span class="figure">@{[ &html_escape($ninactive) ]}</span> <span class="figure-label">Inactive slots</span></li>
 $retained_infos
-		<li><span class="figure-label">State at $snapshot</span></li>
+		<li><span class="figure-label">State at @{[ &html_escape($snapshot) ]}</span></li>
 		</ul>
 		</div>
 		<table class="table table-striped" id="home-replication-slots-table">
@@ -7951,7 +7951,7 @@ sub pg_stat_statements
 		my @data = split(/;/, $l);
 		next if (!&normalize_line(\@data));
 
-		next if (($#INCLUDE_DB >= 0) && (!grep($data[2] =~ /^$_$/, @INCLUDE_DB)));
+		next if (($#INCLUDE_DB >= 0) && (!grep($data[2] eq $_, @INCLUDE_DB)));
 
 		# pg 8.4
 		# timestamp | userid | datname | query | calls | total_time | rows
@@ -8024,7 +8024,7 @@ sub pg_stat_statements_report
                 if ($all_stat_statements{$db}{has_temp}{total_time} == 3) {
                         $header .= qq{<th>I/O time</th>};
                 }
-		$header = qq{<th>Calls</th><th>Avg time</th><th>Total time</th><th>Rows</th>$header<th>Query</th>};
+		$header = qq{<th>Calls</th><th>Avg time</th><th>Total time</th><th>Rows</th>@{[ &html_escape($header) ]}<th>Query</th>};
 	} else {
 		$header = qq{<td><div class="flotr-graph"><blockquote><b>NO DATASET</b></blockquote></div></td>};
 	}
@@ -8037,13 +8037,13 @@ sub pg_stat_statements_report
     <div class="col-md-12">
       <div class="panel panel-default">
       <div class="panel-heading">
-	<h2>$data_info{$id}{menu} on $db database</h2>
-	<p>$data_info{$id}{description}</p>
+	<h2>@{[ &html_escape($data_info{$id}{menu}) ]} on @{[ &html_escape($db) ]} database</h2>
+	<p>@{[ &html_escape($data_info{$id}{description}) ]}</p>
       </div>
       <div class="panel-body">
-	<div class="analysis-item row-fluid" id="$db-$data_info{$id}{name}">
+	<div class="analysis-item row-fluid" id="@{[ &html_escape(@{[ &html_escape($db) ]}) ]}-@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}">
 		<div class="span11">
-			<table class="table table-striped sortable" id="$db-$data_info{$id}{name}-table">
+			<table class="table table-striped sortable" id="@{[ &html_escape(@{[ &html_escape($db) ]}) ]}-@{[ &html_escape(@{[ &html_escape($data_info{$id}{name}) ]}) ]}-table">
 				<thead>
 					<tr>
 					$header
@@ -8066,7 +8066,7 @@ sub pg_stat_statements_report
 
 			my $query = $q;
 			$query =~ s/#SMCLN#/;/g;
-			print "<tr><td>$all_stat_statements{$db}{$q}{calls}</td><td>" . &format_duration(int($all_stat_statements{$db}{$q}{total_time}/($all_stat_statements{$db}{$q}{calls}||1))) . "</td><td>" . &format_duration($all_stat_statements{$db}{$q}{total_time}) . "</td><td>$all_stat_statements{$db}{$q}{rows}</td>$additional_cols<th>$query</th></tr>\n";
+			print "<tr><td>@{[ &html_escape($all_stat_statements{$db}{$q}{calls}) ]}</td><td>" . &format_duration(int($all_stat_statements{$db}{$q}{total_time}/($all_stat_statements{$db}{$q}{calls}||1))) . "</td><td>" . &format_duration($all_stat_statements{$db}{$q}{total_time}) . "</td><td>@{[ &html_escape($all_stat_statements{$db}{$q}{rows}) ]}</td>@{[ &html_escape($additional_cols) ]}<th>@{[ &html_escape($query) ]}</th></tr>\n";
 		}
 		print qq{
 				</tbody>
@@ -8229,7 +8229,7 @@ sub postmaster_info_html
 		my ($k, $v) = @{$r};
 		my $val = &format_postmaster_value($k, $v);
 		my $tip = $tips{$k} || $k;
-		$html .= qq{\t\t<li><span class="figure-label" data-toggle="tooltip" data-placement="top" title="$tip">$k</span> <span class="figure">$val</span></li>\n};
+		$html .= qq{\t\t<li><span class="figure-label" data-toggle="tooltip" data-placement="top" title="@{[ &html_escape(@{[ &html_escape($tip) ]}) ]}">@{[ &html_escape($k) ]}</span> <span class="figure">@{[ &html_escape($val) ]}</span></li>\n};
 	}
 	$html .= "\t\t</ul>\n";
 
@@ -8312,7 +8312,7 @@ sub show_home
 		foreach my $db (keys %{$OVERALL_STATS{'database'}}) {
 			next if ($db eq 'all');
 			$OVERALL_STATS{'cluster'}{'size'} += ($OVERALL_STATS{'database'}{$db}{'size'} || 0);
-			next if (($#INCLUDE_DB >= 0) && !grep($db =~ /^$_$/, @INCLUDE_DB));
+			next if (($#INCLUDE_DB >= 0) && !grep($db eq $_, @INCLUDE_DB));
 			if (exists $OVERALL_STATS{'database'}{$db}{'size'}) {
 				if (!exists $overall_stat_databases{'size'} || $OVERALL_STATS{'database'}{$db}{'size'} > $overall_stat_databases{'size'}[1]) {
 					@{$overall_stat_databases{'size'}} = ($db, $OVERALL_STATS{'database'}{$db}{'size'});
@@ -8488,21 +8488,21 @@ EOF
 		my $temp_file_info = '';
 		if ($OVERALL_STATS{'cluster'}{'temp_files'}) {
 			$temp_file_info = qq{
-		<li><span class="figure">$OVERALL_STATS{'cluster'}{'temp_files'}</span> <span class="figure-label">Temporary files</span></li>
-		<li><span class="figure">$OVERALL_STATS{'cluster'}{'temp_bytes'}</span> <span class="figure-label">Temporary files size</span></li>
+		<li><span class="figure">@{[ &html_escape($OVERALL_STATS{'cluster'}{'temp_files'}) ]}</span> <span class="figure-label">Temporary files</span></li>
+		<li><span class="figure">@{[ &html_escape($OVERALL_STATS{'cluster'}{'temp_bytes'}) ]}</span> <span class="figure-label">Temporary files size</span></li>
 };
 		}
 		my $deadlock_info = '';
 		if ($OVERALL_STATS{'cluster'}{'deadlocks'}) {
 			$deadlock_info = qq{
-		<li><span class="figure">$OVERALL_STATS{'cluster'}{'deadlocks'}</span> <span class="figure-label">Deadlocks</span></li>
+		<li><span class="figure">@{[ &html_escape($OVERALL_STATS{'cluster'}{'deadlocks'}) ]}</span> <span class="figure-label">Deadlocks</span></li>
 };
 		}
 		my $extnum = $#{$OVERALL_STATS{'cluster'}{'extensions'}} + 1;
 		my $extensions_info = '';
 		if ($extnum) {
 			my $extlist = join(', ', @{$OVERALL_STATS{'cluster'}{'extensions'}});
-			$extensions_info = qq{<li><span class="figure">$extnum</span> <span class="figure-label">Extensions ($extlist)</span></li>};
+			$extensions_info = qq{<li><span class="figure">@{[ &html_escape($extnum) ]}</span> <span class="figure-label">Extensions (@{[ &html_escape($extlist) ]})</span></li>};
 		}
 
 		my $nparts = $#{$OVERALL_STATS{'cluster'}{'partitionned_tables'}} + 1;
@@ -8512,9 +8512,9 @@ EOF
 				$pt =~ s/^([^\.]+)\.//;
 				$partitions{$1} .= "$pt;";
 			}
-			$parts_info = qq{<li><span class="figure">$nparts</span> <span class="figure-label">Partitioned tables</span></li><ul>};
+			$parts_info = qq{<li><span class="figure">@{[ &html_escape($nparts) ]}</span> <span class="figure-label">Partitioned tables</span></li><ul>};
 			foreach my $t (keys %partitions) {
-				$parts_info .= qq{<li><span class="figure">$t</span> <span class="figure-label">$partitions{$t}</span></li></ul>};
+				$parts_info .= qq{<li><span class="figure">@{[ &html_escape($t) ]}</span> <span class="figure-label">@{[ &html_escape($partitions{$t}) ]}</span></li></ul>};
 			}
 		}
 
@@ -8527,7 +8527,7 @@ EOF
 		$OVERALL_STATS{'cluster'}{'cache_ratio'} ||= '-';
 		my $bgwriter_reset = '';
 		if (exists $OVERALL_STATS{'bgwriter'}{stats_reset}) {
-			$bgwriter_reset = "<li><span class=\"figure\"> $OVERALL_STATS{'bgwriter'}{stats_reset}</span> <span class=\"figure-label\">Last bgwriter stats reset</span></li>";
+			$bgwriter_reset = "<li><span class=\"figure\"> @{[ &html_escape($OVERALL_STATS{'bgwriter'}{stats_reset}) ]}</span> <span class=\"figure-label\">Last bgwriter stats reset</span></li>";
 		}
 		my $cluster_size = &pretty_print_size($OVERALL_STATS{'cluster'}{'size'});
 		$OVERALL_STATS{'cluster'}{unlogged} ||= 0;
@@ -8549,25 +8549,25 @@ EOF
 		$OVERALL_STATS{'cluster'}{'data_checksums'} ||= 'N/A';
 		print <<EOF;
       <div class="row">
-            <div class="col-md-$numcol">
+            <div class="col-md-@{[ &html_escape(@{[ &html_escape($numcol) ]}) ]}">
               <div class="panel panel-default">
               <div class="panel-heading">
               <i class="glyphicon icon-cogs icon-2x pull-left"></i><h2>Cluster</h2>
               </div>
               <div class="panel-body panel-xlheight">
 		<div class="key-figures">
-		<span class="figure-date">$start_date to $end_date</span>
+		<span class="figure-date">@{[ &html_escape($start_date) ]} to @{[ &html_escape($end_date) ]}</span>
 		<ul>
 		<li></li>
-		<li><span class="figure">$OVERALL_STATS{'cluster'}{'data_checksums'}</span> <span class="figure-label">Data checksums</span></li>
-		<li><span class="figure">$cluster_size</span> <span class="figure-label">Cluster size</span></li>
-		<li><span class="figure">$database_number</span> <span class="figure-label">Databases</span></li>
-		<li><span class="figure">$OVERALL_STATS{'cluster'}{'nbackend'}</span> <span class="figure-label">Connections</span></li>
-		<li><span class="figure">$OVERALL_STATS{'cluster'}{'returned'}</span> <span class="figure-label">Tuples returned</span></li>
-		<li><span class="figure">$OVERALL_STATS{'cluster'}{'cache_ratio'}</span> <span class="figure-label">Hit cache ratio</span></li>
-		<li><span class="figure">$OVERALL_STATS{'cluster'}{'unlogged'}</span> <span class="figure-label">Unlogged tables$unlogged_dblist</span></li>
-		<li><span class="figure">$OVERALL_STATS{'cluster'}{'invalid_indexes'}</span> <span class="figure-label">Invalid indexes$invalid_dblist</span></li>
-		<li><span class="figure">$OVERALL_STATS{'cluster'}{'hash_indexes'}</span> <span class="figure-label">Hash indexes$hash_dblist</span></li>
+		<li><span class="figure">@{[ &html_escape($OVERALL_STATS{'cluster'}{'data_checksums'}) ]}</span> <span class="figure-label">Data checksums</span></li>
+		<li><span class="figure">@{[ &html_escape($cluster_size) ]}</span> <span class="figure-label">Cluster size</span></li>
+		<li><span class="figure">@{[ &html_escape($database_number) ]}</span> <span class="figure-label">Databases</span></li>
+		<li><span class="figure">@{[ &html_escape($OVERALL_STATS{'cluster'}{'nbackend'}) ]}</span> <span class="figure-label">Connections</span></li>
+		<li><span class="figure">@{[ &html_escape($OVERALL_STATS{'cluster'}{'returned'}) ]}</span> <span class="figure-label">Tuples returned</span></li>
+		<li><span class="figure">@{[ &html_escape($OVERALL_STATS{'cluster'}{'cache_ratio'}) ]}</span> <span class="figure-label">Hit cache ratio</span></li>
+		<li><span class="figure">@{[ &html_escape($OVERALL_STATS{'cluster'}{'unlogged'}) ]}</span> <span class="figure-label">Unlogged tables@{[ &html_escape($unlogged_dblist) ]}</span></li>
+		<li><span class="figure">@{[ &html_escape($OVERALL_STATS{'cluster'}{'invalid_indexes'}) ]}</span> <span class="figure-label">Invalid indexes@{[ &html_escape($invalid_dblist) ]}</span></li>
+		<li><span class="figure">@{[ &html_escape($OVERALL_STATS{'cluster'}{'hash_indexes'}) ]}</span> <span class="figure-label">Hash indexes@{[ &html_escape($hash_dblist) ]}</span></li>
 		$temp_file_info
 		$deadlock_info
 		$extensions_info
@@ -8578,7 +8578,7 @@ EOF
               </div>
             </div><!--/span-->
 
-            <div class="col-md-$numcol">
+            <div class="col-md-@{[ &html_escape(@{[ &html_escape($numcol) ]}) ]}">
               <div class="panel panel-default">
               <div class="panel-heading">
               <i class="glyphicon icon-th icon-2x pull-left"></i><h2>Databases</h2>
@@ -8590,37 +8590,37 @@ EOF
 EOF
 		if (exists $overall_stat_databases{'size'}) {
 			print <<EOF;
-		<li><span class="figure">$overall_stat_databases{'size'}[1]</span> <span class="figure-label">Largest database</span><br/><span class="figure-date">($overall_stat_databases{'size'}[0])</span></li>
+		<li><span class="figure">@{[ &html_escape($overall_stat_databases{'size'}[1]) ]}</span> <span class="figure-label">Largest database</span><br/><span class="figure-date">(@{[ &html_escape($overall_stat_databases{'size'}[0]) ]})</span></li>
 EOF
 		}
 		if (exists $overall_stat_databases{'nbackend'}) {
 			print <<EOF;
-		<li><span class="figure">$overall_stat_databases{'nbackend'}[1]</span> <span class="figure-label">Most connections</span><br/><span class="figure-date">($overall_stat_databases{'nbackend'}[0])</span></li>
+		<li><span class="figure">@{[ &html_escape($overall_stat_databases{'nbackend'}[1]) ]}</span> <span class="figure-label">Most connections</span><br/><span class="figure-date">(@{[ &html_escape($overall_stat_databases{'nbackend'}[0]) ]})</span></li>
 EOF
 		}
 		if (exists $overall_stat_databases{'returned'}) {
-			print qq{<li><span class="figure">$overall_stat_databases{'returned'}[1]</span> <span class="figure-label">Most tuples returned</span><br/><span class="figure-date">($overall_stat_databases{'returned'}[0])</span></li>
+			print qq{<li><span class="figure">@{[ &html_escape($overall_stat_databases{'returned'}[1]) ]}</span> <span class="figure-label">Most tuples returned</span><br/><span class="figure-date">(@{[ &html_escape($overall_stat_databases{'returned'}[0]) ]})</span></li>
 };
 		}
 		if (exists $overall_stat_databases{'cache_ratio'}) {
 			push(@{$overall_stat_databases{'cache_ratio'}}, '-', '-') if ($#{$overall_stat_databases{'cache_ratio'}} < 0);
 			print <<EOF;
-		<li><span class="figure">$overall_stat_databases{'cache_ratio'}[1]%</span> <span class="figure-label">Worst cache utilization</span><br/><span class="figure-date">($overall_stat_databases{'cache_ratio'}[0])</span></li>
+		<li><span class="figure">@{[ &html_escape($overall_stat_databases{'cache_ratio'}[1]) ]}%</span> <span class="figure-label">Worst cache utilization</span><br/><span class="figure-date">(@{[ &html_escape($overall_stat_databases{'cache_ratio'}[0]) ]})</span></li>
 EOF
 		}
 		if (exists $overall_stat_databases{'temp_files'} && $overall_stat_databases{'temp_files'}[1]) {
 			print <<EOF;
-		<li><span class="figure">$overall_stat_databases{'temp_files'}[1]</span> <span class="figure-label">Most temporary files</span><br/><span class="figure-date">($overall_stat_databases{'temp_files'}[0])</span></li>
+		<li><span class="figure">@{[ &html_escape($overall_stat_databases{'temp_files'}[1]) ]}</span> <span class="figure-label">Most temporary files</span><br/><span class="figure-date">(@{[ &html_escape($overall_stat_databases{'temp_files'}[0]) ]})</span></li>
 EOF
 		}
 		if (exists $overall_stat_databases{'temp_bytes'} && $overall_stat_databases{'temp_bytes'}[1]) {
 			print <<EOF;
-		<li><span class="figure">$overall_stat_databases{'temp_bytes'}[1]</span> <span class="figure-label">Most temporary bytes</span><br/><span class="figure-date">($overall_stat_databases{'temp_bytes'}[0])</span></li>
+		<li><span class="figure">@{[ &html_escape($overall_stat_databases{'temp_bytes'}[1]) ]}</span> <span class="figure-label">Most temporary bytes</span><br/><span class="figure-date">(@{[ &html_escape($overall_stat_databases{'temp_bytes'}[0]) ]})</span></li>
 EOF
 		}
 		if (exists $overall_stat_databases{'deadlocks'} && $overall_stat_databases{'deadlocks'}[1]) {
 			print <<EOF;
-		<li><span class="figure">$overall_stat_databases{'deadlocks'}[1]</span> <span class="figure-label">Most deadlocks</span><br/><span class="figure-date">($overall_stat_databases{'deadlocks'}[0])</span></li>
+		<li><span class="figure">@{[ &html_escape($overall_stat_databases{'deadlocks'}[1]) ]}</span> <span class="figure-label">Most deadlocks</span><br/><span class="figure-date">(@{[ &html_escape($overall_stat_databases{'deadlocks'}[0]) ]})</span></li>
 EOF
 		}
 		print <<EOF;
@@ -8634,27 +8634,27 @@ EOF
 	}
 	if (!$DISABLE_SAR) {
 		print <<EOF;
-            <div class="col-md-$numcol">
+            <div class="col-md-@{[ &html_escape(@{[ &html_escape($numcol) ]}) ]}">
               <div class="panel panel-default">
               <div class="panel-heading">
               <i class="glyphicon icon-desktop icon-2x pull-left"></i> <h2>System</h2>
               </div>
               <div class="panel-body panel-xlheight">
 		<div class="key-figures">
-		<span class="figure-date">$sar_start_date to $sar_end_date</span>
+		<span class="figure-date">@{[ &html_escape($sar_start_date) ]} to @{[ &html_escape($sar_end_date) ]}</span>
 		<ul>
 		<li></li>
-		<li><span class="figure">$OVERALL_STATS{'system'}{'cpu'}[1]%</span> <span class="figure-label">Highest CPU utilization</span><br/><span class="figure-date">($OVERALL_STATS{'system'}{'cpu'}[0])</span></li>
-		<li><span class="figure">$OVERALL_STATS{'system'}{'load'}[1]</span> <span class="figure-label">Highest system load</span><br/><span class="figure-date">($OVERALL_STATS{'system'}{'load'}[0])</span></li>
-		<li><span class="figure">$OVERALL_STATS{'system'}{'blocked'}[1]</span> <span class="figure-label">Highest blocked processes</span><br/><span class="figure-date">($OVERALL_STATS{'system'}{'blocked'}[0])</span></li>
-		<li><span class="figure">$OVERALL_STATS{'system'}{'svctm'}[1] ms</span> <span class="figure-label">Highest device service time</span><br/><span class="figure-date">($OVERALL_STATS{'system'}{'svctm'}[0] on device $OVERALL_STATS{'system'}{'svctm'}[2])</span></li>
-		<li><span class="figure">$overall_system_stats{kbcached}[1]</span> <span class="figure-label">Lowest system cache</span><br/><span class="figure-date">($overall_system_stats{kbcached}[0])</span></li>
-		<li><span class="figure">$overall_system_stats{kbdirty}[1]</span> <span class="figure-label">Highest dirty memory</span><br/><span class="figure-date">($overall_system_stats{kbdirty}[0])</span></li>
-		<!-- li><span class="figure">$overall_system_stats{bread}[1]</span> <span class="figure-label">Highest block read</span><br/><span class="figure-date">($overall_system_stats{bread}[0])</span></li -->
-		<!-- li><span class="figure">$overall_system_stats{bwrite}[1]</span> <span class="figure-label">Highest block write</span><br/><span class="figure-date">($overall_system_stats{bwrite}[0])</span> </li -->
-		<li><span class="figure">$overall_system_stats{read}[1]</span> <span class="figure-label">Most read device</span><br/><span class="figure-date"> ($overall_system_stats{read}[0])</span></li>
-		<li><span class="figure">$overall_system_stats{write}[1]</span> <span class="figure-label">Most written device</span><br/><span class="figure-date">($overall_system_stats{write}[0])</span></li>
-		<li><span class="figure">$overall_system_stats{tps}[1]</span> <span class="figure-label">Highest tps on device</span><br/><span class="figure-date">($overall_system_stats{tps}[0])</span></li>
+		<li><span class="figure">@{[ &html_escape($OVERALL_STATS{'system'}{'cpu'}[1]) ]}%</span> <span class="figure-label">Highest CPU utilization</span><br/><span class="figure-date">(@{[ &html_escape($OVERALL_STATS{'system'}{'cpu'}[0]) ]})</span></li>
+		<li><span class="figure">@{[ &html_escape($OVERALL_STATS{'system'}{'load'}[1]) ]}</span> <span class="figure-label">Highest system load</span><br/><span class="figure-date">(@{[ &html_escape($OVERALL_STATS{'system'}{'load'}[0]) ]})</span></li>
+		<li><span class="figure">@{[ &html_escape($OVERALL_STATS{'system'}{'blocked'}[1]) ]}</span> <span class="figure-label">Highest blocked processes</span><br/><span class="figure-date">(@{[ &html_escape($OVERALL_STATS{'system'}{'blocked'}[0]) ]})</span></li>
+		<li><span class="figure">@{[ &html_escape($OVERALL_STATS{'system'}{'svctm'}[1]) ]} ms</span> <span class="figure-label">Highest device service time</span><br/><span class="figure-date">(@{[ &html_escape($OVERALL_STATS{'system'}{'svctm'}[0]) ]} on device @{[ &html_escape($OVERALL_STATS{'system'}{'svctm'}[2]) ]})</span></li>
+		<li><span class="figure">@{[ &html_escape($overall_system_stats{kbcached}[1]) ]}</span> <span class="figure-label">Lowest system cache</span><br/><span class="figure-date">(@{[ &html_escape($overall_system_stats{kbcached}[0]) ]})</span></li>
+		<li><span class="figure">@{[ &html_escape($overall_system_stats{kbdirty}[1]) ]}</span> <span class="figure-label">Highest dirty memory</span><br/><span class="figure-date">(@{[ &html_escape($overall_system_stats{kbdirty}[0]) ]})</span></li>
+		<!-- li><span class="figure">@{[ &html_escape($overall_system_stats{bread}[1]) ]}</span> <span class="figure-label">Highest block read</span><br/><span class="figure-date">(@{[ &html_escape($overall_system_stats{bread}[0]) ]})</span></li -->
+		<!-- li><span class="figure">@{[ &html_escape($overall_system_stats{bwrite}[1]) ]}</span> <span class="figure-label">Highest block write</span><br/><span class="figure-date">(@{[ &html_escape($overall_system_stats{bwrite}[0]) ]})</span> </li -->
+		<li><span class="figure">@{[ &html_escape($overall_system_stats{read}[1]) ]}</span> <span class="figure-label">Most read device</span><br/><span class="figure-date"> (@{[ &html_escape($overall_system_stats{read}[0]) ]})</span></li>
+		<li><span class="figure">@{[ &html_escape($overall_system_stats{write}[1]) ]}</span> <span class="figure-label">Most written device</span><br/><span class="figure-date">(@{[ &html_escape($overall_system_stats{write}[0]) ]})</span></li>
+		<li><span class="figure">@{[ &html_escape($overall_system_stats{tps}[1]) ]}</span> <span class="figure-label">Highest tps on device</span><br/><span class="figure-date">(@{[ &html_escape($overall_system_stats{tps}[0]) ]})</span></li>
 		</ul>
 		</div>
               </div>
@@ -8668,9 +8668,9 @@ EOF
 
 	if (exists $sysinfo{PGVERSION}) {
 		my $cache_info = '';
-		$cache_info = "<li><span class=\"figure-label\">Cache was last built on $sysinfo{CACHE}{last_run}</span></li>" if (exists $sysinfo{CACHE});
+		$cache_info = "<li><span class=\"figure-label\">Cache was last built on @{[ &html_escape($sysinfo{CACHE}{last_run}) ]}</span></li>" if (exists $sysinfo{CACHE});
 		my $uptime = '';
-		$uptime = "<li><span class=\"figure-label\">Up since $sysinfo{PGVERSION}{'uptime'}</span></li>" if ($sysinfo{PGVERSION}{'uptime'});
+		$uptime = "<li><span class=\"figure-label\">Up since @{[ &html_escape($sysinfo{PGVERSION}{'uptime'}) ]}</span></li>" if ($sysinfo{PGVERSION}{'uptime'});
 		print <<EOF;
             <div class="col-md-12">
               <div class="panel panel-default">
@@ -8679,7 +8679,7 @@ EOF
                <ul>
                <li></li>
 		$cache_info
-               <li><span class="figure-label">$sysinfo{PGVERSION}{'full_version'}</span></li>
+               <li><span class="figure-label">@{[ &html_escape($sysinfo{PGVERSION}{'full_version'}) ]}</span></li>
 		$uptime
                </ul>
                </div>
@@ -8701,15 +8701,15 @@ EOF
 	if (exists $OVERALL_STATS{'archiver'}) {
 		my $archiver_infos = '';
 		if (exists $OVERALL_STATS{'archiver'}{last_archived_wal}) {
-			$archiver_infos = qq{<li><span class="figure">$OVERALL_STATS{'archiver'}{last_archived_wal}</span> <span class="figure-label">Last archived wal</span></li>};
-			$archiver_infos .= qq{<li><span class="figure">$OVERALL_STATS{'archiver'}{last_archived_time}</span> <span class="figure-label">Last archived time</span></li>};
+			$archiver_infos = qq{<li><span class="figure">@{[ &html_escape($OVERALL_STATS{'archiver'}{last_archived_wal}) ]}</span> <span class="figure-label">Last archived wal</span></li>};
+			$archiver_infos .= qq{<li><span class="figure">@{[ &html_escape($OVERALL_STATS{'archiver'}{last_archived_time}) ]}</span> <span class="figure-label">Last archived time</span></li>};
 		}
 		if (exists $OVERALL_STATS{'archiver'}{last_failed_wal}) {
-			$archiver_infos .= qq{<li><span class="figure">$OVERALL_STATS{'archiver'}{last_failed_wal}</span> <span class="figure-label">Last failed wal</span></li>};
-			$archiver_infos .= qq{<li><span class="figure">$OVERALL_STATS{'archiver'}{last_failed_time}</span> <span class="figure-label">Last failed time</span></li>};
+			$archiver_infos .= qq{<li><span class="figure">@{[ &html_escape($OVERALL_STATS{'archiver'}{last_failed_wal}) ]}</span> <span class="figure-label">Last failed wal</span></li>};
+			$archiver_infos .= qq{<li><span class="figure">@{[ &html_escape($OVERALL_STATS{'archiver'}{last_failed_time}) ]}</span> <span class="figure-label">Last failed time</span></li>};
 		}
 		if (exists $OVERALL_STATS{'archiver'}{stats_reset}) {
-			$archiver_infos .= qq{<li><span class="figure">$OVERALL_STATS{'archiver'}{stats_reset}</span> <span class="figure-label">Last stats reset</span></li>};
+			$archiver_infos .= qq{<li><span class="figure">@{[ &html_escape($OVERALL_STATS{'archiver'}{stats_reset}) ]}</span> <span class="figure-label">Last stats reset</span></li>};
 		}
 
 		print <<EOF;
@@ -8766,7 +8766,7 @@ EOF
 		<div class="key-figures">
 		<ul>
 		<li></li>
-		<pre>$package_infos</pre>
+		<pre>@{[ &html_escape($package_infos) ]}</pre>
 		</ul>
 		</div>
               </div>
@@ -8790,7 +8790,7 @@ EOF
 		<div class="key-figures">
 		<ul>
 		<li></li>
-		<pre>$cron_infos</pre>
+		<pre>@{[ &html_escape($cron_infos) ]}</pre>
 		</ul>
 		</div>
               </div>
@@ -8824,10 +8824,10 @@ sub wrong_date_selection
 	<div id="wrong_date"><br/><br/><br/><br/><br/></div>
 	<div class="jumbotron">
 	<h1>No data found</h1>
-	<p>$PROGRAM is not able to find any data relative to your date selection.</p>
+	<p>@{[ &html_escape($PROGRAM) ]} is not able to find any data relative to your date selection.</p>
 	<ul>
-	<li>Start: $o_year-$o_month-$o_day $o_hour:00:00</li>
-	<li>End&nbsp;: $end_date</li>
+	<li>Start: @{[ &html_escape($o_year) ]}-@{[ &html_escape($o_month) ]}-@{[ &html_escape($o_day) ]} @{[ &html_escape($o_hour) ]}:00:00</li>
+	<li>End&nbsp;: @{[ &html_escape($end_date) ]}</li>
 	</ul>
 	<p>Please choose more accurate dates or use time selector menu.</p>
 	$show_last_stats
@@ -8847,26 +8847,26 @@ sub last_know_statistics
 	# Search the path to last computed statistics
 	# Search years / months / days / hours directories
 	if (not opendir(DIR, "$INPUT_DIR")) {
-		return "<p>FATAL: Can't open directory $INPUT_DIR: $!</p>\n";
+		return "<p>FATAL: Can't open directory @{[ &html_escape($INPUT_DIR) ]}: $!</p>\n";
 	}
 	my @years = grep { /^\d+$/ && -d "$INPUT_DIR/$_" } readdir(DIR);
 	closedir(DIR);
 	if ($#years >= 0) {
 		foreach  my $y (sort { $b <=> $a } @years) {
 			if (not opendir(DIR, "$INPUT_DIR/$y")) {
-				return "<p>FATAL: Can't open directory $INPUT_DIR/$y: $!</p>\n";
+				return "<p>FATAL: Can't open directory @{[ &html_escape($INPUT_DIR) ]}/@{[ &html_escape($y) ]}: $!</p>\n";
 			}
 			my @months = grep { /^\d+$/ && -d "$INPUT_DIR/$y/$_" } readdir(DIR);
 			closedir(DIR);
 			foreach  my $m (sort { $b <=> $a } @months) {
 				if (not opendir(DIR, "$INPUT_DIR/$y/$m")) {
-					return "<p>FATAL: Can't open directory $INPUT_DIR/$y/$m: $!</p>\n";
+					return "<p>FATAL: Can't open directory @{[ &html_escape($INPUT_DIR) ]}/@{[ &html_escape($y) ]}/@{[ &html_escape($m) ]}: $!</p>\n";
 				}
 				my @days = grep { /^\d+$/ && -d "$INPUT_DIR/$y/$m/$_" } readdir(DIR);
 				closedir(DIR);
 				foreach  my $d (sort { $b <=> $a } @days) {
 					if (not opendir(DIR, "$INPUT_DIR/$y/$m/$d")) {
-						return "<p>FATAL: Can't open directory $INPUT_DIR/$y/$m/$d: $!</p>\n";
+						return "<p>FATAL: Can't open directory @{[ &html_escape($INPUT_DIR) ]}/@{[ &html_escape($y) ]}/@{[ &html_escape($m) ]}/@{[ &html_escape($d) ]}: $!</p>\n";
 					}
 					$start_stats =  "$y-$m-$d\%2000:00";
 					$end_stats = timelocal_nocheck(0, 0, 0, $d, $m - 1, $y - 1900) + 86400;
@@ -8909,8 +8909,8 @@ sub show_about
 
 	<div id="about"><br/><br/><br/><br/><br/></div>
 	<div class="jumbotron">
-	<h1>About $PROGRAM</h1>
-	<p>$PROGRAM is a Perl program used to perform a full audit of a PostgreSQL Cluster. It is divided in two parts, a collector used to grab statistics on the PostgreSQL cluster using psql and sysstat, a grapher that will generate all HTML output. It is fully open source and free of charge.</p>
+	<h1>About @{[ &html_escape($PROGRAM) ]}</h1>
+	<p>@{[ &html_escape($PROGRAM) ]} is a Perl program used to perform a full audit of a PostgreSQL Cluster. It is divided in two parts, a collector used to grab statistics on the PostgreSQL cluster using psql and sysstat, a grapher that will generate all HTML output. It is fully open source and free of charge.</p>
 	</div>
 	<div class="row">
             <div class="col-md-4">
@@ -8919,7 +8919,7 @@ sub show_about
               <i class="glyphicon icon-link icon-2x pull-left"></i><h2>License</h2>
               </div>
               <div class="panel-body panel-height">
-              <p>$PROGRAM is licenced under the PostgreSQL Licence a liberal Open Source license, similar to the BSD or MIT licenses.</p>
+              <p>@{[ &html_escape($PROGRAM) ]} is licenced under the PostgreSQL Licence a liberal Open Source license, similar to the BSD or MIT licenses.</p>
 	      <p>That mean that all parts of the program are open source and free of charge.</p>
 	      <p>This is the case for both, the collector and the grapher programs.</p>
               </div>
@@ -8946,9 +8946,9 @@ sub show_about
               <i class="glyphicon icon-wrench icon-2x pull-left"></i><h2>Authors</h2>
               </div>
               <div class="panel-body panel-height">
-	      <p>$PROGRAM is an original development of <a href="http://www.darold.net/">Gilles Darold</a>.</p>
+	      <p>@{[ &html_escape($PROGRAM) ]} is an original development of <a href="http://www.darold.net/">Gilles Darold</a>.</p>
 	      <p>Some parts of the collector are taken from <a href="https://github.com/gleu/pgstats">pgstats</a> a C program writen by Guillaume Lelarge and especially the SQL queries including the compatibility with all PostgreSQL versions.</p>
-	      <p>Btw $PROGRAM grapher is compatible with files generated by pgstats, sar and sadc so you can use it independently to graph those data. Some part of the sar output parser are taken from <a href="http://sysusage.darold.net/">SysUsage</a></p>
+	      <p>Btw @{[ &html_escape($PROGRAM) ]} grapher is compatible with files generated by pgstats, sar and sadc so you can use it independently to graph those data. Some part of the sar output parser are taken from <a href="http://sysusage.darold.net/">SysUsage</a></p>
               </div>
               </div>
             </div><!--/span-->
@@ -8969,7 +8969,7 @@ sub show_sysinfo
 
 	my $release_version = '';
 	if ($sysinfo{RELEASE}{'version'}) {
-		$release_version = qq{<li><span class="figure">$sysinfo{RELEASE}{'version'}</span> <span class="figure-label">Version</span></li>};
+		$release_version = qq{<li><span class="figure">@{[ &html_escape($sysinfo{RELEASE}{'version'}) ]}</span> <span class="figure-label">Version</span></li>};
 	}
 	my $sysctl_info = '';
 	my $postmaster_info = &postmaster_info_html();
@@ -8984,25 +8984,25 @@ sub show_sysinfo
 			$k2 =~ s/\/sys\/kernel\/mm\/transparent_hugepage\///;
 			$sysinfo{SYSTEM}{$k} =~ s/.*\[(.*)\].*/$1/;
 			$hugepage_info .= <<EOF;
-		<li><span class="figure-label" data-toggle="tooltip" data-placement="top" title="$k">$k2</span> <span class="figure">$sysinfo{SYSTEM}{$k}</span></li>
+		<li><span class="figure-label" data-toggle="tooltip" data-placement="top" title="@{[ &html_escape(@{[ &html_escape($k) ]}) ]}">@{[ &html_escape($k2) ]}</span> <span class="figure">@{[ &html_escape($sysinfo{SYSTEM}{$k}) ]}</span></li>
 EOF
 		} elsif ($k =~ /scaling_governor|cpuidle|intel_pstate|energy_performance_preference|numa_nodes/) {
 			my $k2 = basename($k);
 			$cpu_info .= <<EOF;
-		<li><span class="figure-label" data-toggle="tooltip" data-placement="top" title="$k">$k2</span> <span class="figure">$sysinfo{SYSTEM}{$k}</span></li>
+		<li><span class="figure-label" data-toggle="tooltip" data-placement="top" title="@{[ &html_escape(@{[ &html_escape($k) ]}) ]}">@{[ &html_escape($k2) ]}</span> <span class="figure">@{[ &html_escape($sysinfo{SYSTEM}{$k}) ]}</span></li>
 EOF
 		} else {
 			my $lbl = $k;
 			$lbl =~ s/kernel\.//;
-			$sysctl_info .= "<li><span class=\"figure-label\">$lbl</span> <span class=\"figure\">$sysinfo{SYSTEM}{$k}</span></li>\n";
+			$sysctl_info .= "<li><span class=\"figure-label\">@{[ &html_escape($lbl) ]}</span> <span class=\"figure\">@{[ &html_escape($sysinfo{SYSTEM}{$k}) ]}</span></li>\n";
 		}
 	}
 	my $core_info = '';
 	if (exists $sysinfo{CPU}{'cpu cores'}) {
 		my $nsockets = $sysinfo{CPU}{'processor'}/($sysinfo{CPU}{'cpu cores'}||1);
 		$core_info = qq{
-		<li><span class="figure">$nsockets</span> <span class="figure-label">Sockets</span></li>
-		<li><span class="figure">$sysinfo{CPU}{'cpu cores'}</span> <span class="figure-label">Cores per CPU</span></li>
+		<li><span class="figure">@{[ &html_escape($nsockets) ]}</span> <span class="figure-label">Sockets</span></li>
+		<li><span class="figure">@{[ &html_escape($sysinfo{CPU}{'cpu cores'}) ]}</span> <span class="figure-label">Cores per CPU</span></li>
 };
 	}
 	if ($hugepage_info) {
@@ -9032,11 +9032,11 @@ EOF
 		<span class="figure-label"><b>OS information</b></span>
 		<ul>
 		<li></li>
-		<li><span class="figure">$sysinfo{UPTIME}{'uptime'}</span> <span class="figure-label">Uptime</span></li>
-		<li><span class="figure">$sysinfo{KERNEL}{'hostname'}</span> <span class="figure-label">Hostname</span></li>
-		<li><span class="figure">$sysinfo{KERNEL}{'kernel'}</span> <span class="figure-label">Kernel</span></li>
-		<li><span class="figure">$sysinfo{KERNEL}{'arch'}</span> <span class="figure-label">Arch</span></li>
-		<li><span class="figure">$sysinfo{RELEASE}{'name'}</span> <span class="figure-label">Distribution</span></li>
+		<li><span class="figure">@{[ &html_escape($sysinfo{UPTIME}{'uptime'}) ]}</span> <span class="figure-label">Uptime</span></li>
+		<li><span class="figure">@{[ &html_escape($sysinfo{KERNEL}{'hostname'}) ]}</span> <span class="figure-label">Hostname</span></li>
+		<li><span class="figure">@{[ &html_escape($sysinfo{KERNEL}{'kernel'}) ]}</span> <span class="figure-label">Kernel</span></li>
+		<li><span class="figure">@{[ &html_escape($sysinfo{KERNEL}{'arch'}) ]}</span> <span class="figure-label">Arch</span></li>
+		<li><span class="figure">@{[ &html_escape($sysinfo{RELEASE}{'name'}) ]}</span> <span class="figure-label">Distribution</span></li>
 		$release_version
                </ul>
                </div>
@@ -9072,11 +9072,11 @@ EOF
 		<span class="figure-label"><b>CPUs information</b></span>
 		<ul>
 		<li></li>
-	      <li><span class="figure">$sysinfo{CPU}{'model name'}</span></li>
-	      <li><span class="figure">$sysinfo{CPU}{'cpu MHz'}</span> <span class="figure-label">Speed</span></li>
-	      <li><span class="figure">$sysinfo{CPU}{'cache size'}</span> <span class="figure-label">Cache</span></li>
+	      <li><span class="figure">@{[ &html_escape($sysinfo{CPU}{'model name'}) ]}</span></li>
+	      <li><span class="figure">@{[ &html_escape($sysinfo{CPU}{'cpu MHz'}) ]}</span> <span class="figure-label">Speed</span></li>
+	      <li><span class="figure">@{[ &html_escape($sysinfo{CPU}{'cache size'}) ]}</span> <span class="figure-label">Cache</span></li>
 	      $core_info
-	      <li><span class="figure">$sysinfo{CPU}{'processor'}</span> <span class="figure-label">Cores</span></li>
+	      <li><span class="figure">@{[ &html_escape($sysinfo{CPU}{'processor'}) ]}</span> <span class="figure-label">Cores</span></li>
 	      $cpu_info
 		</ul>
 		</div>
@@ -9093,23 +9093,23 @@ EOF
 		 <span class="figure-label"><b>Memory information</b></span>
 		<ul>
 		<li></li>
-	      <li><span class="figure">$sysinfo{MEMORY}{'memtotal'}</span> <span class="figure-label">Total memory</span></li>
-	      <li><span class="figure">$sysinfo{MEMORY}{'memfree'}</span> <span class="figure-label">Free memory</span></li>
-	      <li><span class="figure">$sysinfo{MEMORY}{'buffers'}</span> <span class="figure-label">Buffers</span></li>
-	      <li><span class="figure">$sysinfo{MEMORY}{'cached'}</span> <span class="figure-label">Cached</span></li>
-	      <li><span class="figure">$sysinfo{MEMORY}{'swaptotal'}</span> <span class="figure-label">Total swap</span></li>
-	      <li><span class="figure">$sysinfo{MEMORY}{'swapfree'}</span> <span class="figure-label">Free swap</span></li>
-	      <li><span class="figure">$sysinfo{MEMORY}{'pagetables'}</span> <span class="figure-label">Page Tables</span></li>
+	      <li><span class="figure">@{[ &html_escape($sysinfo{MEMORY}{'memtotal'}) ]}</span> <span class="figure-label">Total memory</span></li>
+	      <li><span class="figure">@{[ &html_escape($sysinfo{MEMORY}{'memfree'}) ]}</span> <span class="figure-label">Free memory</span></li>
+	      <li><span class="figure">@{[ &html_escape($sysinfo{MEMORY}{'buffers'}) ]}</span> <span class="figure-label">Buffers</span></li>
+	      <li><span class="figure">@{[ &html_escape($sysinfo{MEMORY}{'cached'}) ]}</span> <span class="figure-label">Cached</span></li>
+	      <li><span class="figure">@{[ &html_escape($sysinfo{MEMORY}{'swaptotal'}) ]}</span> <span class="figure-label">Total swap</span></li>
+	      <li><span class="figure">@{[ &html_escape($sysinfo{MEMORY}{'swapfree'}) ]}</span> <span class="figure-label">Free swap</span></li>
+	      <li><span class="figure">@{[ &html_escape($sysinfo{MEMORY}{'pagetables'}) ]}</span> <span class="figure-label">Page Tables</span></li>
 EOF
 			if (exists $sysinfo{MEMORY}{'shmem'}) {
 				print <<EOF;
-	      <li><span class="figure">$sysinfo{MEMORY}{'shmem'}</span> <span class="figure-label">Shared memory</span></li>
+	      <li><span class="figure">@{[ &html_escape($sysinfo{MEMORY}{'shmem'}) ]}</span> <span class="figure-label">Shared memory</span></li>
 EOF
 			}
 			if (exists $sysinfo{MEMORY}{'commitlimit'}) {
 				print <<EOF;
-	      <li><span class="figure">$sysinfo{MEMORY}{'commitlimit'}</span> <span class="figure-label">Commit limit</span></li>
-	      <li><span class="figure">$sysinfo{MEMORY}{'committed_as'}</span> <span class="figure-label">Committed</span></li>
+	      <li><span class="figure">@{[ &html_escape($sysinfo{MEMORY}{'commitlimit'}) ]}</span> <span class="figure-label">Commit limit</span></li>
+	      <li><span class="figure">@{[ &html_escape($sysinfo{MEMORY}{'committed_as'}) ]}</span> <span class="figure-label">Committed</span></li>
 EOF
 			}
 		} else {
@@ -9212,6 +9212,47 @@ EOF
 
 }
 
+# Escape a string for inclusion in HTML text or attribute values
+# Percent-encode a value for use in a URL (CGI.pm >= 4.50 no longer exports
+# url_encode with the default import set)
+sub url_encode_local
+{
+	my $str = shift;
+	return '' unless defined $str;
+	$str =~ s/([^A-Za-z0-9\-_.~])/sprintf("%%%02X", ord($1))/ge;
+	return $str;
+}
+
+sub html_escape
+{
+	my $str = shift;
+	return '' unless defined $str;
+	$str =~ s/&/&amp;/g;
+	$str =~ s/</&lt;/g;
+	$str =~ s/>/&gt;/g;
+	$str =~ s/"/&quot;/g;
+	$str =~ s/'/&#x27;/g;
+	return $str;
+}
+
+# Escape a string for inclusion in a JavaScript string literal (inline in a
+# <script> block or in an HTML event handler): quotes and backslashes are
+# escaped, < > and newlines are unicode-escaped so that "</script>" can not
+# close the script block.
+sub js_escape
+{
+	my $str = shift;
+	return '' unless defined $str;
+	$str =~ s/\\/\\\\/g;
+	$str =~ s/"/\\"/g;
+	$str =~ s/'/\\'/g;
+	$str =~ s/</\\u003C/g;
+	$str =~ s/>/\\u003E/g;
+	$str =~ s/\r//g;
+	$str =~ s/\n/\\n/g;
+	return $str;
+}
+
 sub html_header
 {
 	my @db_list = @_;
@@ -9246,19 +9287,19 @@ gFJG04FnRsAnYDuwyRlIq9UjNgu1Uof0OkYlfKMuKCuZA/8B+QsSxkN8YYwAAAAASUVORK5CYII=
     <meta charset="utf-8">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta http-equiv="Content-Type" content="text/html; charset=$charset" />
+    <meta http-equiv="Content-Type" content="text/html; charset=@{[ &html_escape(@{[ &html_escape($charset) ]}) ]}" />
     <meta name="robots" content="noindex,nofollow">
-    <meta http-equiv="Expires" content="$date">
-    <meta http-equiv="Generator" content="pgCluu v$VERSION">
-    <meta http-equiv="Date" content="$date">
+    <meta http-equiv="Expires" content="@{[ &html_escape(@{[ &html_escape($date) ]}) ]}">
+    <meta http-equiv="Generator" content="pgCluu v@{[ &html_escape(@{[ &html_escape($VERSION) ]}) ]}">
+    <meta http-equiv="Date" content="@{[ &html_escape(@{[ &html_escape($date) ]}) ]}">
 
     <meta name="description" content="">
     <meta name="author" content="">
-    <link rel="shortcut icon" href="$pgcluu_ico" />
+    <link rel="shortcut icon" href="@{[ &html_escape(@{[ &html_escape($pgcluu_ico) ]}) ]}" />
 
-    <title>$PROGRAM</title>
+    <title>@{[ &html_escape($PROGRAM) ]}</title>
 
-<link href="$RSC_BASE/jquery.jqplot.min.css" rel="stylesheet">
+<link href="@{[ &html_escape(@{[ &html_escape($RSC_BASE) ]}) ]}/jquery.jqplot.min.css" rel="stylesheet">
  <script type="text/javascript" src="$RSC_BASE/jquery.min.js"></script>
  <script type="text/javascript" src="$RSC_BASE/jquery.jqplot.min.js"></script>
  <script type="text/javascript" src="$RSC_BASE/jqplot.pieRenderer.min.js"></script>
@@ -9274,12 +9315,12 @@ gFJG04FnRsAnYDuwyRlIq9UjNgu1Uof0OkYlfKMuKCuZA/8B+QsSxkN8YYwAAAAASUVORK5CYII=
  <script type="text/javascript" src="$RSC_BASE/jqplot.pointLabels.min.js"></script>
  <script type="text/javascript" src="$RSC_BASE/bean.min.js"></script>
  <script type="text/javascript" src="$RSC_BASE/underscore.min.js"></script>
- <link href="$RSC_BASE/bootstrap.min.css" rel="stylesheet">
- <link href="$RSC_BASE/fontawesome.min.css" rel="stylesheet">
+ <link href="@{[ &html_escape($RSC_BASE) ]}/bootstrap.min.css" rel="stylesheet">
+ <link href="@{[ &html_escape($RSC_BASE) ]}/fontawesome.min.css" rel="stylesheet">
  <script type="text/javascript" src="$RSC_BASE/bootstrap.min.js"></script>
 
-    <link href="$RSC_BASE/pgcluu.min.css" rel="stylesheet">
-    <link href="$RSC_BASE/bootstrap-datetimepicker.min.css" rel="stylesheet">
+    <link href="@{[ &html_escape($RSC_BASE) ]}/pgcluu.min.css" rel="stylesheet">
+    <link href="@{[ &html_escape($RSC_BASE) ]}/bootstrap-datetimepicker.min.css" rel="stylesheet">
     <script src="$RSC_BASE/pgcluu.min.js"></script>
     <script src="$RSC_BASE/pgcluu_slide.min.js"></script>
     <script src="$RSC_BASE/sorttable.min.js"></script>
@@ -9302,7 +9343,7 @@ sub html_footer
       <hr>
       <footer>
         <p>&copy; Gilles Darold 2012-2026</p>
-	<p>Report generated by <a href="http://pgcluu.darold.net/">$PROGRAM</a> $VERSION.</p>
+	<p>Report generated by <a href="http://pgcluu.darold.net/">@{[ &html_escape($PROGRAM) ]}</a> @{[ &html_escape($VERSION) ]}.</p>
       </footer>
 
   <!-- Modal -->
@@ -9440,7 +9481,7 @@ AAAASUVORK5CYII=';
 <div id="navigation">
     <div class="navbar navbar-inverse navbar-fixed-top" role="navigation">
       <a class="navbar-brand" href="" onclick="document.location.href='$SCRIPT_NAME?action=home'; return false;">
-      <img src="$pgcluu_logo" title="$PROGRAM"></a>
+      <img src="@{[ &html_escape($pgcluu_logo) ]}" title="@{[ &html_escape($PROGRAM) ]}"></a>
       <div class="container mainmenu">
         <div class="navbar-header">
           <button type="button" class="navbar-toggle" data-toggle="collapse" data-target=".navbar-collapse">
@@ -9540,7 +9581,7 @@ AAAASUVORK5CYII=';
 		# statistics are read, a report without data shows NO DATASET.
 		my $stat_io_menu = '';
 		foreach my $p (@STAT_IO_PAGES) {
-			$stat_io_menu .= qq{\t\t\t      <li id="menu-$p->[0]"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=all&action=$p->[0]&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">$p->[1]</a></li>\n};
+			$stat_io_menu .= qq{\t\t\t      <li id="menu-@{[ &html_escape($p->[0]) ]}"><a href="" onclick="document.location.href='@{[ &html_escape($SCRIPT_NAME) ]}?db=all&action=@{[ &html_escape($p->[0]) ]}&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">@{[ &html_escape($p->[1]) ]}</a></li>\n};
 		}
 		if ($stat_io_menu) {
 			$menu_str .= qq{
@@ -9594,7 +9635,7 @@ $stat_io_menu			      </ul>
 	my $dbidx = 0;
 	my $l = 0;
 	foreach my $db (sort @DATABASE_LIST) {
-		next if (($db eq 'all') || (($#INCLUDE_DB >= 0) && (!grep($db =~ /^$_$/, @INCLUDE_DB))));
+		next if (($db eq 'all') || (($#INCLUDE_DB >= 0) && (!grep($db eq $_, @INCLUDE_DB))));
 		if ($#DATABASE_LIST >= 10) {
 			my $md = $l % 10;
 			if ($md == 0) {
@@ -9608,8 +9649,8 @@ $stat_io_menu			      </ul>
 				my $lbl = '';
 				$lbl = " (part $dbidx)" if ($#DATABASE_LIST >= 10);
 				$menu_str .= qq{
-                  <li id="menu-device$dbidx" class="dropdown-submenu">
-                     <a href="#" tabindex="-1">Database $lbl</a>
+                  <li id="menu-device@{[ &html_escape($dbidx) ]}" class="dropdown-submenu">
+                     <a href="#" tabindex="-1">Database @{[ &html_escape($lbl) ]}</a>
                       <ul class="dropdown-menu">
 };
 			}
@@ -9617,10 +9658,10 @@ $stat_io_menu			      </ul>
 		}
 
 		$menu_str .= qq{
-		<li id="menu-$db" class="dropdown-submenu">
-		   <a href="#" tabindex="-1">$db </a>
+		<li id="menu-@{[ &html_escape($db) ]}" class="dropdown-submenu">
+		   <a href="#" tabindex="-1">@{[ &html_escape($db) ]} </a>
 		      <ul class="dropdown-menu">
-		      <li id="menu-database-info"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=$db&action=database-info&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Database info</a></li>
+		      <li id="menu-database-info"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=@{[ &url_encode_local($db) ]}&action=database-info&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Database info</a></li>
 };
 
 		my %data_info = %{$DB_GRAPH_INFOS{'pg_stat_user_tables.csv'}};
@@ -9628,41 +9669,41 @@ $stat_io_menu			      </ul>
 		foreach my $id (sort {$a <=> $b} keys %data_info) {
 			next if ($data_info{$id}{name} !~ /^table-/);
 			$table_str .= qq{
-			      <li id="menu-$data_info{$id}{name}"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=$db&action=$data_info{$id}{name}&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">$data_info{$id}{menu}</a></li>
+			      <li id="menu-$data_info{$id}{name}"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=@{[ &url_encode_local($db) ]}&action=$data_info{$id}{name}&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">@{[ &html_escape($data_info{$id}{menu}) ]}</a></li>
 };
 		}
 		%data_info = %{$DB_GRAPH_INFOS{'pg_class_size.csv'}};
 		foreach my $id (sort {$a <=> $b} keys %data_info) {
 			next if ($data_info{$id}{name} !~ /^table-/);
 			$table_str .= qq{
-			      <li id="menu-$data_info{$id}{name}"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=$db&action=$data_info{$id}{name}&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">$data_info{$id}{menu}</a></li>
+			      <li id="menu-$data_info{$id}{name}"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=@{[ &url_encode_local($db) ]}&action=$data_info{$id}{name}&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">@{[ &html_escape($data_info{$id}{menu}) ]}</a></li>
 };
 		}
 		%data_info = %{$DB_GRAPH_INFOS{'pg_stat_unlogged.csv'}};
 		foreach my $id (sort {$a <=> $b} keys %data_info) {
 			next if ($data_info{$id}{name} !~ /^table-/);
 			$table_str .= qq{
-			      <li id="menu-$data_info{$id}{name}"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=$db&action=$data_info{$id}{name}&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">$data_info{$id}{menu}</a></li>
+			      <li id="menu-$data_info{$id}{name}"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=@{[ &url_encode_local($db) ]}&action=$data_info{$id}{name}&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">@{[ &html_escape($data_info{$id}{menu}) ]}</a></li>
 };
 		}
 		%data_info = %{$DB_GRAPH_INFOS{'pg_statio_user_tables.csv'}};
 		foreach my $id (sort {$a <=> $b} keys %data_info) {
 			next if ($data_info{$id}{name} !~ /^statio-/);
 			$table_str .= qq{
-			      <li id="menu-$data_info{$id}{name}"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=$db&action=$data_info{$id}{name}&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">$data_info{$id}{menu}</a></li>
+			      <li id="menu-$data_info{$id}{name}"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=@{[ &url_encode_local($db) ]}&action=$data_info{$id}{name}&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">@{[ &html_escape($data_info{$id}{menu}) ]}</a></li>
 };
 		}
 		%data_info = %{$DB_GRAPH_INFOS{'pg_stat_ext.csv'}};
 		foreach my $id (sort {$a <=> $b} keys %data_info) {
 			next if ($data_info{$id}{name} !~ /^table-/);
 			$table_str .= qq{
-			      <li id="menu-$data_info{$id}{name}"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=$db&action=$data_info{$id}{name}&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">$data_info{$id}{menu}</a></li>
+			      <li id="menu-$data_info{$id}{name}"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=@{[ &url_encode_local($db) ]}&action=$data_info{$id}{name}&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">@{[ &html_escape($data_info{$id}{menu}) ]}</a></li>
 };
 		}
 		my $disable_table = ' disabled';
 		$disable_table = '' if ($table_str);
 		$menu_str .= qq{
-			<li id="menu-$db-table" class="dropdown-submenu $disable_table">
+			<li id="menu-@{[ &html_escape($db) ]}-table" class="dropdown-submenu @{[ &html_escape($disable_table) ]}">
 			   <a href="#" tabindex="-1">Tables statistics </a>
 			      <ul class="dropdown-menu">
 				$table_str
@@ -9676,70 +9717,70 @@ $stat_io_menu			      </ul>
 		foreach my $id (sort {$a <=> $b} keys %data_info) {
 			next if ($data_info{$id}{name} !~ /^index-/);
 			$idx_str .= qq{
-			      <li id="menu-$data_info{$id}{name}"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=$db&action=$data_info{$id}{name}&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">$data_info{$id}{menu}</a></li>
+			      <li id="menu-$data_info{$id}{name}"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=@{[ &url_encode_local($db) ]}&action=$data_info{$id}{name}&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">@{[ &html_escape($data_info{$id}{menu}) ]}</a></li>
 };
 		}
 		%data_info = %{$DB_GRAPH_INFOS{'pg_class_size.csv'}};
 		foreach my $id (sort {$a <=> $b} keys %data_info) {
 			next if ($data_info{$id}{name} !~ /^index-/);
 			$idx_str .= qq{
-			      <li id="menu-$data_info{$id}{name}"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=$db&action=$data_info{$id}{name}&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">$data_info{$id}{menu}</a></li>
+			      <li id="menu-$data_info{$id}{name}"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=@{[ &url_encode_local($db) ]}&action=$data_info{$id}{name}&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">@{[ &html_escape($data_info{$id}{menu}) ]}</a></li>
 };
 		}
 		%data_info = %{$DB_GRAPH_INFOS{'pg_stat_invalid_indexes.csv'}};
 		foreach my $id (sort {$a <=> $b} keys %data_info) {
 			next if ($data_info{$id}{name} !~ /^index-/);
 			$idx_str .= qq{
-			      <li id="menu-$data_info{$id}{name}"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=$db&action=$data_info{$id}{name}&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">$data_info{$id}{menu}</a></li>
+			      <li id="menu-$data_info{$id}{name}"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=@{[ &url_encode_local($db) ]}&action=$data_info{$id}{name}&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">@{[ &html_escape($data_info{$id}{menu}) ]}</a></li>
 };
 		}
 		%data_info = %{$DB_GRAPH_INFOS{'pg_stat_hash_indexes.csv'}};
 		foreach my $id (sort {$a <=> $b} keys %data_info) {
 			next if ($data_info{$id}{name} !~ /^index-/);
 			$idx_str .= qq{
-			      <li id="menu-$data_info{$id}{name}"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=$db&action=$data_info{$id}{name}&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">$data_info{$id}{menu}</a></li>
+			      <li id="menu-$data_info{$id}{name}"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=@{[ &url_encode_local($db) ]}&action=$data_info{$id}{name}&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">@{[ &html_escape($data_info{$id}{menu}) ]}</a></li>
 };
 		}
 		%data_info = %{$DB_GRAPH_INFOS{'pg_statio_user_indexes.csv'}};
 		foreach my $id (sort {$a <=> $b} keys %data_info) {
 			next if ($data_info{$id}{name} !~ /^statio-/);
 			$idx_str .= qq{
-				      <li id="menu-$data_info{$id}{name}"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=$db&action=$data_info{$id}{name}&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">$data_info{$id}{menu}</a></li>
+				      <li id="menu-$data_info{$id}{name}"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=@{[ &url_encode_local($db) ]}&action=$data_info{$id}{name}&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">@{[ &html_escape($data_info{$id}{menu}) ]}</a></li>
 	};
 		}
 		%data_info = %{$DB_GRAPH_INFOS{'pg_stat_unused_indexes.csv'}};
 		foreach my $id (sort {$a <=> $b} keys %data_info) {
 			$idx_str .= qq{
-			      <li id="menu-$data_info{$id}{name}"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=$db&action=$data_info{$id}{name}&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">$data_info{$id}{menu}</a></li>
+			      <li id="menu-$data_info{$id}{name}"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=@{[ &url_encode_local($db) ]}&action=$data_info{$id}{name}&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">@{[ &html_escape($data_info{$id}{menu}) ]}</a></li>
 };
 		}
 		%data_info = %{$DB_GRAPH_INFOS{'pg_stat_redundant_indexes.csv'}};
 		foreach my $id (sort {$a <=> $b} keys %data_info) {
 			$idx_str .= qq{
-			      <li id="menu-$data_info{$id}{name}"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=$db&action=$data_info{$id}{name}&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">$data_info{$id}{menu}</a></li>
+			      <li id="menu-$data_info{$id}{name}"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=@{[ &url_encode_local($db) ]}&action=$data_info{$id}{name}&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">@{[ &html_escape($data_info{$id}{menu}) ]}</a></li>
 };
 		}
 		%data_info = %{$DB_GRAPH_INFOS{'pg_stat_missing_fkindexes.csv'}};
 		foreach my $id (sort {$a <=> $b} keys %data_info) {
 			$idx_str .= qq{
-			      <li id="menu-$data_info{$id}{name}"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=$db&action=$data_info{$id}{name}&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">$data_info{$id}{menu}</a></li>
+			      <li id="menu-$data_info{$id}{name}"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=@{[ &url_encode_local($db) ]}&action=$data_info{$id}{name}&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">@{[ &html_escape($data_info{$id}{menu}) ]}</a></li>
 };
 		}
 		%data_info = %{$DB_GRAPH_INFOS{'pg_stat_count_indexes.csv'}};
 		my $idx = &get_data_id('count-index', %data_info);
 		$idx_str .= qq{
-			      <li id="menu-$data_info{$idx}{name}"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=$db&action=$data_info{$idx}{name}&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Number of indexes</a></li>
+			      <li id="menu-$data_info{$idx}{name}"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=@{[ &url_encode_local($db) ]}&action=$data_info{$idx}{name}&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Number of indexes</a></li>
 };
 		my $disable_idx = ' disabled';
 		$disable_idx = '' if ($idx_str);
 		$menu_str .= qq{
-			<li id="menu-$db-table" class="dropdown-submenu $disable_idx">
+			<li id="menu-@{[ &html_escape($db) ]}-table" class="dropdown-submenu @{[ &html_escape($disable_idx) ]}">
 			   <a href="#" tabindex="-1">Indexes statistics </a>
 				<ul class="dropdown-menu">
 				$idx_str
 				</ul>
 			</li>
-			<li id="menu-database-functions"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=$db&action=database-functions&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Functions statistics</a></li>
+			<li id="menu-database-functions"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=@{[ &url_encode_local($db) ]}&action=database-functions&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Functions statistics</a></li>
 };
 
 		%data_info = %{$DB_GRAPH_INFOS{'pg_relation_buffercache.csv'}};
@@ -9747,13 +9788,13 @@ $stat_io_menu			      </ul>
 		foreach my $id (sort {$a <=> $b} keys %data_info) {
 			next if ($data_info{$id}{name} !~ /buffercache/);
 			$buffer_str .= qq{
-			      <li id="menu-$data_info{$id}{name}"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=$db&action=$data_info{$id}{name}&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">$data_info{$id}{menu}</a></li>
+			      <li id="menu-$data_info{$id}{name}"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=@{[ &url_encode_local($db) ]}&action=$data_info{$id}{name}&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">@{[ &html_escape($data_info{$id}{menu}) ]}</a></li>
 };
 		}
 		my $disable_buffer = ' disabled';
 		$disable_buffer = '' if ($buffer_str);
 		$menu_str .= qq{
-			<li id="menu-$db-buffercache-relation" class="dropdown-submenu $disable_buffer">
+			<li id="menu-@{[ &html_escape($db) ]}-buffercache-relation" class="dropdown-submenu @{[ &html_escape($disable_buffer) ]}">
 			   <a href="#" tabindex="-1">Buffercache Statistics </a>
 			      <ul class="dropdown-menu">
 				$buffer_str
@@ -9763,51 +9804,51 @@ $stat_io_menu			      </ul>
 		$buffer_str = '';
 
 		$menu_str .= qq{
-		      <li id="menu-database-queries"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=$db&action=database-queries&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Statements statistics</a></li>
+		      <li id="menu-database-queries"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=@{[ &url_encode_local($db) ]}&action=database-queries&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Statements statistics</a></li>
 };
 
 		$menu_str .= qq{
 		      <li class="divider"></li>
-		      <li id="menu-database-size"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=$db&action=database-size&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Database size</a></li>
+		      <li id="menu-database-size"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=@{[ &url_encode_local($db) ]}&action=database-size&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Database size</a></li>
 		      <li id="menu-${db}_connections" class="dropdown-submenu">
 			<a href="#" tabindex="-1">Connections </a>
 			  <ul class="dropdown-menu">
-			      <li id="menu-database-backends"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=$db&action=database-backends&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Connections</a></li>
-			      <li id="menu-database-connections"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=$db&action=database-connections&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Connections by type</a></li>
+			      <li id="menu-database-backends"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=@{[ &url_encode_local($db) ]}&action=database-backends&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Connections</a></li>
+			      <li id="menu-database-connections"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=@{[ &url_encode_local($db) ]}&action=database-connections&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Connections by type</a></li>
 			  </ul>
 		      </li>
-		      <li id="menu-database-cache_ratio"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=$db&action=database-cache_ratio&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Cache utilization</a></li>
+		      <li id="menu-database-cache_ratio"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=@{[ &url_encode_local($db) ]}&action=database-cache_ratio&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Cache utilization</a></li>
 		      <li class="divider"></li>
 		      <li id="menu-${db}_locks" class="dropdown-submenu">
 			<a href="#" tabindex="-1">Locks </a>
 			  <ul class="dropdown-menu">
-			      <li id="menu-database-deadlocks"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=$db&action=database-deadlocks&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Deadlocks</a></li>
-			      <li id="menu-database-lock-types"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=$db&action=database-lock-types&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Locks per types</a></li>
-			      <li id="menu-database-lock-modes"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=$db&action=database-lock-modes&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Locks per modes</a></li>
-			      <li id="menu-database-lock-granted"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=$db&action=database-lock-granted&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Locks granted or not</a></li>
+			      <li id="menu-database-deadlocks"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=@{[ &url_encode_local($db) ]}&action=database-deadlocks&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Deadlocks</a></li>
+			      <li id="menu-database-lock-types"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=@{[ &url_encode_local($db) ]}&action=database-lock-types&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Locks per types</a></li>
+			      <li id="menu-database-lock-modes"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=@{[ &url_encode_local($db) ]}&action=database-lock-modes&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Locks per modes</a></li>
+			      <li id="menu-database-lock-granted"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=@{[ &url_encode_local($db) ]}&action=database-lock-granted&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Locks granted or not</a></li>
 			  </ul>
 		      </li>
 		      <li class="divider"></li>
 		      <li id="menu-${db}_temporaryfiles" class="dropdown-submenu">
 			<a href="#" tabindex="-1">Temporary files </a>
 			  <ul class="dropdown-menu">
-			      <li id="menu-database-temporary_files"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=$db&action=database-temporary_files&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Temporary files</a></li>
-			      <li id="menu-database-temporary_bytes"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=$db&action=database-temporary_bytes&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Temporary files size</a></li>
+			      <li id="menu-database-temporary_files"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=@{[ &url_encode_local($db) ]}&action=database-temporary_files&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Temporary files</a></li>
+			      <li id="menu-database-temporary_bytes"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=@{[ &url_encode_local($db) ]}&action=database-temporary_bytes&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Temporary files size</a></li>
 			  </ul>
 		      </li>
 		      <li id="menu-${db}_rw" class="dropdown-submenu">
 			<a href="#" tabindex="-1">Queries Reads / Writes </a>
 			  <ul class="dropdown-menu">
-			      <li id="menu-database-read_ratio"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=$db&action=database-read_ratio&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Read tuples</a></li>
-			      <li id="menu-database-write_ratio"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=$db&action=database-write_ratio&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Write ratio</a></li>
-			      <li id="menu-database-read_write_query"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=$db&action=database-read_write_query&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Read vs Write queries</a></li>
-			      <li id="menu-database-commits_rollbacks"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=$db&action=database-commits_rollbacks&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Commits vs Rollbacks</a></li>
+			      <li id="menu-database-read_ratio"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=@{[ &url_encode_local($db) ]}&action=database-read_ratio&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Read tuples</a></li>
+			      <li id="menu-database-write_ratio"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=@{[ &url_encode_local($db) ]}&action=database-write_ratio&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Write ratio</a></li>
+			      <li id="menu-database-read_write_query"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=@{[ &url_encode_local($db) ]}&action=database-read_write_query&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Read vs Write queries</a></li>
+			      <li id="menu-database-commits_rollbacks"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=@{[ &url_encode_local($db) ]}&action=database-commits_rollbacks&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Commits vs Rollbacks</a></li>
 			  </ul>
 		      </li>
-		      <li id="menu-database-transactions"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=$db&action=database-transactions&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Transactions throughput</a></li>
+		      <li id="menu-database-transactions"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=@{[ &url_encode_local($db) ]}&action=database-transactions&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Transactions throughput</a></li>
 		      <li class="divider"></li>
-		      <li id="menu-database-canceled_queries"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=$db&action=database-canceled_queries&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Canceled queries</a></li>
-		      <li id="menu-database-conflicts"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=$db&action=database-conflicts&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Conflicts</a></li>
+		      <li id="menu-database-canceled_queries"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=@{[ &url_encode_local($db) ]}&action=database-canceled_queries&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Canceled queries</a></li>
+		      <li id="menu-database-conflicts"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=@{[ &url_encode_local($db) ]}&action=database-conflicts&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Conflicts</a></li>
                       </ul>
                 </li>
 };
@@ -9834,14 +9875,14 @@ $stat_io_menu			      </ul>
 };
 		foreach my $db (sort @pgbouncer_list) {
 			$menu_str .= qq{
-			<li id="menu-$db" class="dropdown-submenu">
-			   <a href="#" tabindex="-1">$db </a>
+			<li id="menu-@{[ &html_escape($db) ]}" class="dropdown-submenu">
+			   <a href="#" tabindex="-1">@{[ &html_escape($db) ]} </a>
 			      <ul class="dropdown-menu">
-			      <li id="menu-pgbouncer-connections"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=$db&action=pgbouncer-connections&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Clients / servers connections</a></li>
-			      <li id="menu-pgbouncer-duration"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=$db&action=pgbouncer-duration&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Average queries duration</a></li>
-			      <li id="menu-pgbouncer-number"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=$db&action=pgbouncer-number&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Queries per second</a></li>
-			      <li id="menu-pgbouncer-wait-total"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=$db&action=pgbouncer-wait-total&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Total wait time</a></li>
-			      <li id="menu-pgbouncer-wait-average"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=$db&action=pgbouncer-wait-average&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Average of wait time per second</a></li>
+			      <li id="menu-pgbouncer-connections"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=@{[ &url_encode_local($db) ]}&action=pgbouncer-connections&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Clients / servers connections</a></li>
+			      <li id="menu-pgbouncer-duration"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=@{[ &url_encode_local($db) ]}&action=pgbouncer-duration&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Average queries duration</a></li>
+			      <li id="menu-pgbouncer-number"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=@{[ &url_encode_local($db) ]}&action=pgbouncer-number&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Queries per second</a></li>
+			      <li id="menu-pgbouncer-wait-total"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=@{[ &url_encode_local($db) ]}&action=pgbouncer-wait-total&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Total wait time</a></li>
+			      <li id="menu-pgbouncer-wait-average"><a href="" onclick="document.location.href='$SCRIPT_NAME?db=@{[ &url_encode_local($db) ]}&action=pgbouncer-wait-average&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Average of wait time per second</a></li>
                              </ul>
                         </li>
 };
@@ -9901,19 +9942,19 @@ $stat_io_menu			      </ul>
 				my $lbl = '';
 				$lbl = " (part $idx)" if ($#DEVICE_LIST >= 10);
 				$menu_str .= qq{
-		  <li id="menu-device$idx" class="dropdown-submenu">
-		     <a href="#" tabindex="-1">Devices $lbl</a>
+		  <li id="menu-device@{[ &html_escape($idx) ]}" class="dropdown-submenu">
+		     <a href="#" tabindex="-1">Devices @{[ &html_escape($lbl) ]}</a>
 		      <ul class="dropdown-menu">
 };
 			}
 			$menu_str .= qq{
-			  <li id="menu-device$i" class="dropdown-submenu">
-			     <a href="#" tabindex="-1">$DEVICE_LIST[$i] </a>
+			  <li id="menu-device@{[ &html_escape($i) ]}" class="dropdown-submenu">
+			     <a href="#" tabindex="-1">@{[ &html_escape(@{[ &html_escape($DEVICE_LIST[$i]) ]}) ]} </a>
 			      <ul class="dropdown-menu">
-			      <li id="menu-system-cpudevice"><a href="" onclick="document.location.href='$SCRIPT_NAME?dev=$DEVICE_LIST[$i]&action=system-cpudevice&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Cpu utilization</a></li>
-			      <li id="menu-system-rwdevice"><a href="" onclick="document.location.href='$SCRIPT_NAME?dev=$DEVICE_LIST[$i]&action=system-rwdevice&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Read/write bytes per second</a></li>
-			      <li id="menu-system-tpsdevice"><a href="" onclick="document.location.href='$SCRIPT_NAME?dev=$DEVICE_LIST[$i]&action=system-tpsdevice&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Transfert per second</a></li>
-			      <li id="menu-system-srvtime"><a href="" onclick="document.location.href='$SCRIPT_NAME?dev=$DEVICE_LIST[$i]&action=system-srvtime&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Average service time</a></li>
+			      <li id="menu-system-cpudevice"><a href="" onclick="document.location.href='$SCRIPT_NAME?dev=@{[ &url_encode_local($DEVICE_LIST[$i]) ]}&action=system-cpudevice&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Cpu utilization</a></li>
+			      <li id="menu-system-rwdevice"><a href="" onclick="document.location.href='$SCRIPT_NAME?dev=@{[ &url_encode_local($DEVICE_LIST[$i]) ]}&action=system-rwdevice&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Read/write bytes per second</a></li>
+			      <li id="menu-system-tpsdevice"><a href="" onclick="document.location.href='$SCRIPT_NAME?dev=@{[ &url_encode_local($DEVICE_LIST[$i]) ]}&action=system-tpsdevice&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Transfert per second</a></li>
+			      <li id="menu-system-srvtime"><a href="" onclick="document.location.href='$SCRIPT_NAME?dev=@{[ &url_encode_local($DEVICE_LIST[$i]) ]}&action=system-srvtime&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Average service time</a></li>
 			      </ul>
 			  </li>
 };
@@ -9938,13 +9979,13 @@ $stat_io_menu			      </ul>
 				my $lbl = '';
 				$lbl = " (part $idx)" if ($#DEVICE_SPACE_LIST >= 10);
 				$menu_str .= qq{
-		  <li id="menu-device-space-$idx" class="dropdown-submenu">
-		     <a href="#" tabindex="-1">Disk space utilization $lbl</a>
+		  <li id="menu-device-space-@{[ &html_escape($idx) ]}" class="dropdown-submenu">
+		     <a href="#" tabindex="-1">Disk space utilization @{[ &html_escape($lbl) ]}</a>
 		      <ul class="dropdown-menu">
 };
 			}
 			$menu_str .= qq{
-			     <li id="menu-system-space"><a href="" onclick="document.location.href='$SCRIPT_NAME?dev=$DEVICE_SPACE_LIST[$i]&action=system-space&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Device $DEVICE_SPACE_LIST[$i]</a></li>
+			     <li id="menu-system-space"><a href="" onclick="document.location.href='$SCRIPT_NAME?dev=@{[ &url_encode_local($DEVICE_SPACE_LIST[$i]) ]}&action=system-space&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Device @{[ &html_escape($DEVICE_SPACE_LIST[$i]) ]}</a></li>
 };
 		}
 		$menu_str .= qq{
@@ -9962,8 +10003,8 @@ $stat_io_menu			      </ul>
 			for (my $i = 0; $i <= $#IFACE_LIST; $i++) {
 				next if (!&interface_in_report($IFACE_LIST[$i]));
 				$menu_str .= qq{
-			  <li id="menu-device$i" class="dropdown-submenu">
-			     <a href="#" tabindex="-1">$IFACE_LIST[$i] </a>
+			  <li id="menu-device@{[ &html_escape($i) ]}" class="dropdown-submenu">
+			     <a href="#" tabindex="-1">@{[ &html_escape($IFACE_LIST[$i]) ]} </a>
 			      <ul class="dropdown-menu">
 			      <li id="menu-network-utilization"><a href="" onclick="document.location.href='$SCRIPT_NAME?dev=$IFACE_LIST[$i]&action=network-utilization&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Network utilization</a></li>
 			      <li id="menu-network-error"><a href="" onclick="document.location.href='$SCRIPT_NAME?dev=$IFACE_LIST[$i]&action=network-error&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;">Network errors</a></li>
@@ -10035,11 +10076,11 @@ $stat_io_menu			      </ul>
           <ul class="nav navbar-nav">
               <li id="menu-time" class="dropdown" style="color: #ffffff;">
 		<table><tr><td>
-                Start: <input size="16" type="text" value="$begin_date" id="start-date" readonly class="form_datepick">
+                Start: <input size="16" type="text" value="@{[ &html_escape($begin_date) ]}" id="start-date" readonly class="form_datepick">
 		</td><td>&nbsp;
-                End: <input size="16" type="text" value="$end_date" id="end-date" readonly class="form_datepick">
+                End: <input size="16" type="text" value="@{[ &html_escape($end_date) ]}" id="end-date" readonly class="form_datepick">
 		</td><td>&nbsp;&nbsp;
-		 <a href="" onclick="document.location.href='$SCRIPT_NAME?db=$DATABASE&dev=$DEVICE&action=$ACTION&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;"><i class="glyphicon icon-refresh icon-2x" style="color: #ffffff; position: top;"></i></a>
+		 <a href="" onclick="document.location.href='$SCRIPT_NAME?db=@{[ &url_encode_local($DATABASE) ]}&dev=@{[ &url_encode_local($DEVICE) ]}&action=@{[ &url_encode_local($ACTION) ]}&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value; return false;"><i class="glyphicon icon-refresh icon-2x" style="color: #ffffff; position: top;"></i></a>
 		</td></tr></table>
 	      </li>
           </ul>
@@ -10089,7 +10130,7 @@ function custom_date( kind ) {
     document.getElementById('end-date').value = (new Date(toDate - tzoffset)).toISOString().slice(0,16).replace(/T/g," ");
     document.getElementById('end-date').value = document.getElementById('end-date').value;
     // Then submit immediately
-    document.location.href='$SCRIPT_NAME?db=$DATABASE&dev=$DEVICE&action=$ACTION&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value;
+    document.location.href='$SCRIPT_NAME?db=@{[ &url_encode_local($DATABASE) ]}&dev=@{[ &url_encode_local($DEVICE) ]}&action=@{[ &url_encode_local($ACTION) ]}&end='+document.getElementById('end-date').value+'&start='+document.getElementById('start-date').value;
   }
 
   function go_forward() {
@@ -10132,7 +10173,7 @@ sub device_in_report
 	return 1 if ($#INCLUDE_DEV == -1);
 
 	foreach my $g (@INCLUDE_DEV) {
-		return 1 if (grep(/^$g$/, $device));
+		return 1 if (grep($_ eq $g, $device));
 	}
 	return 0;
 }
@@ -10144,7 +10185,7 @@ sub interface_in_report
 	return 1 if ($#INCLUDE_IFACE == -1);
 
 	foreach my $g (@INCLUDE_IFACE) {
-		return 1 if (grep(/^$g$/, $device));
+		return 1 if (grep($_ eq $g, $device));
 	}
 	return 0;
 }
@@ -12857,8 +12898,8 @@ sub jqplot_linegraph
 	if (($divid !~ /\+$/) && ($divid !~ /^statio-/)) {
 		$str = qq{
 <ul id="slides">
-<li class="slide active-slide" id="$divid-slide">
-      <div id="$divid"><br/><br/><br/><br/></div>
+<li class="slide active-slide" id="@{[ &html_escape(@{[ &html_escape($divid) ]}) ]}-slide">
+      <div id="@{[ &html_escape(@{[ &html_escape($divid) ]}) ]}"><br/><br/><br/><br/></div>
 };
 	} else {
 		$divid =~ s/\+$//;
@@ -12869,8 +12910,8 @@ sub jqplot_linegraph
             <div class="col-md-12">
               <div class="panel panel-default">
               <div class="panel-heading">
-              <h2>$title</h2>
-		<p>$description</p>
+              <h2>@{[ &html_escape(@{[ &html_escape($title) ]}) ]}</h2>
+		<p>@{[ &html_escape(@{[ &html_escape($description) ]}) ]}</p>
               </div>
               <div class="panel-body">
 };
@@ -12891,15 +12932,15 @@ sub jqplot_linegraph
 			}
 			if ($legend->[$i] =~ /label: "([^"]+)"/) {
 				if (($i == $#{$legend}) && $infos->{y2label}) {
-					$options_series .= "{ label: \"$1\"$color, yaxis: 'y2axis' },";
+					$options_series .= "{ label: \"@{[ &js_escape($1) ]}\"$color, yaxis: 'y2axis' },";
 				} else {
-					$options_series .= "{ label: \"$1\"$color },";
+					$options_series .= "{ label: \"@{[ &js_escape($1) ]}\"$color },";
 				}
 			} else {
 				if (($i == $#{$legend}) && $infos->{y2label}) {
-					$options_series .= "{ label: \"$legend->[$i]\"$color, yaxis: 'y2axis' },";
+					$options_series .= "{ label: \"@{[ &js_escape($legend->[$i]) ]}\"$color, yaxis: 'y2axis' },";
 				} else {
-					$options_series .= "{ label: \"$legend->[$i]\"$color },";
+					$options_series .= "{ label: \"@{[ &js_escape($legend->[$i]) ]}\"$color },";
 				}
 			}
 		}
@@ -12920,7 +12961,7 @@ sub jqplot_linegraph
 	}
 	if ($has_data) {
 		$str .= <<EOF;
-<div id="$divid$buttonid" class="jqplot-graph $cssgraph"></div>
+<div id="@{[ &html_escape(@{[ &html_escape($divid) ]}) ]}@{[ &html_escape(@{[ &html_escape($buttonid) ]}) ]}" class="jqplot-graph @{[ &html_escape(@{[ &html_escape($cssgraph) ]}) ]}"></div>
 <script type="text/javascript">
 /* <![CDATA[ */
 @$data
@@ -12966,14 +13007,14 @@ sub jqplot_piegraph
 	my $description = $infos->{description} || '';
 	my $str = qq{
 <ul id="slides">
-<li class="slide active-slide" id="$divid-slide">
-      <div id="$divid"><br/><br/><br/><br/></div>
+<li class="slide active-slide" id="@{[ &html_escape(@{[ &html_escape($divid) ]}) ]}-slide">
+      <div id="@{[ &html_escape(@{[ &html_escape($divid) ]}) ]}"><br/><br/><br/><br/></div>
       <div class="row">
             <div class="col-md-12">
               <div class="panel panel-default">
               <div class="panel-heading">
-              <h2>$title</h2>
-		<p>$description</p>
+              <h2>@{[ &html_escape(@{[ &html_escape($title) ]}) ]}</h2>
+		<p>@{[ &html_escape(@{[ &html_escape($description) ]}) ]}</p>
               </div>
               <div class="panel-body">
 
@@ -12981,7 +13022,7 @@ sub jqplot_piegraph
 
 	if ($datadef) {
 		$str .= <<EOF;
-<div id="$divid$buttonid" class="jqplot-graph piegraph"></div>
+<div id="@{[ &html_escape(@{[ &html_escape($divid) ]}) ]}@{[ &html_escape(@{[ &html_escape($buttonid) ]}) ]}" class="jqplot-graph piegraph"></div>
 <script type="text/javascript">
 /* <![CDATA[ */
 var data_${buttonid} = [ $datadef ];
@@ -13046,10 +13087,10 @@ sub read_sysinfo
 
 	# Get the list of database from registered extension and schema
 	foreach my $db (keys %{$sysinfo{EXTENSION}}) {
-		push(@DATABASE_LIST, $db) if (!grep(/^$db$/, @DATABASE_LIST));
+		push(@DATABASE_LIST, $db) if (!grep($_ eq $db, @DATABASE_LIST));
 	}
 	foreach my $db (keys %{$sysinfo{SCHEMA}}) {
-		push(@DATABASE_LIST, $db) if (!grep(/^$db$/, @DATABASE_LIST));
+		push(@DATABASE_LIST, $db) if (!grep($_ eq $db, @DATABASE_LIST));
 	}
 
 
@@ -13061,17 +13102,17 @@ sub read_sysinfo
 		# Look for disk device and network interface from global info
 		if (exists $global_infos{DEVICE_LIST}) {
 			foreach my $d (@{$global_infos{DEVICE_LIST}}) {
-				push(@DEVICE_LIST, $d) if (!grep(/^$d$/, @DEVICE_LIST));
+				push(@DEVICE_LIST, $d) if (!grep($_ eq $d, @DEVICE_LIST));
 			}
 		}
 		if (exists $global_infos{IFACE_LIST}) {
 			foreach my $d (@{$global_infos{IFACE_LIST}}) {
-				push(@IFACE_LIST, $d) if (!grep(/^$d$/, @IFACE_LIST));
+				push(@IFACE_LIST, $d) if (!grep($_ eq $d, @IFACE_LIST));
 			}
 		}
 		if (exists $global_infos{DEVICE_SPACE_LIST}) {
 			foreach my $d (@{$global_infos{DEVICE_SPACE_LIST}}) {
-				push(@DEVICE_SPACE_LIST, $d) if (!grep(/^$d$/, @DEVICE_SPACE_LIST));
+				push(@DEVICE_SPACE_LIST, $d) if (!grep($_ eq $d, @DEVICE_SPACE_LIST));
 			}
 		}
 
@@ -13148,14 +13189,14 @@ sub read_sysinfo_file
 			next if ($l !~ /^[\s\/]/);
 			if ($l =~ s/^\s+//) {
 				$sysinfo{$section}[-1] =~ s/<\/tr>$/<td>/;
-				$sysinfo{$section}[-1] .= join('</td><td>', split(/\s+/, $l)) . "</td></tr>";
+				$sysinfo{$section}[-1] .= join('</td><td>', map { &html_escape($_) } split(/\s+/, $l)) . "</td></tr>";
 				next;
 			}
-			push(@{$sysinfo{$section}}, '<tr><td>' . join('</td><td>', split(/\s+/, $l)) . "</td></tr>");
+			push(@{$sysinfo{$section}}, '<tr><td>' . join('</td><td>', map { &html_escape($_) } split(/\s+/, $l)) . "</td></tr>");
 		}
 		elsif ($section eq 'MOUNT') {
 			next if ($l !~ /^\//);
-			push(@{$sysinfo{$section}}, '<tr><td>' . join('</td><td>', split(/\s+on\s+|\s+type\s+|\s+/, $l)) . '</td></tr>');
+			push(@{$sysinfo{$section}}, '<tr><td>' . join('</td><td>', map { &html_escape($_) } split(/\s+on\s+|\s+type\s+|\s+/, $l)) . '</td></tr>');
 		}
 		elsif ($section eq 'SYSTEM') {
 			my ($key, $val) = split(/\s*[=:]\s+/, $l);
@@ -13196,21 +13237,21 @@ sub read_sysinfo_file
 		elsif ($section eq 'EXTENSION') {
 			my ($db, @vals) = split(/[=,]+/, $l);
 			foreach my $e (@vals) {
-				push(@{$sysinfo{$section}{$db}}, $e) if (!grep(/^$e$/, @{$sysinfo{$section}{$db}}));
-				push(@{$OVERALL_STATS{'cluster'}{'extensions'}}, $e) if (!grep(/^$e$/, @{$OVERALL_STATS{'cluster'}{'extensions'}}));
+				push(@{$sysinfo{$section}{$db}}, $e) if (!grep($_ eq $e, @{$sysinfo{$section}{$db}}));
+				push(@{$OVERALL_STATS{'cluster'}{'extensions'}}, $e) if (!grep($_ eq $e, @{$OVERALL_STATS{'cluster'}{'extensions'}}));
 			}
 
 		}
 		elsif ($section eq 'SCHEMA') {
 			my ($db, @vals) = split(/[=,]+/, $l);
 			foreach my $s (@vals) {
-				push(@{$sysinfo{$section}{$db}}, $s) if (!grep(/^$s$/, @{$sysinfo{$section}{$db}}));
+				push(@{$sysinfo{$section}{$db}}, $s) if (!grep($_ eq $s, @{$sysinfo{$section}{$db}}));
 			}
 		}
 		elsif ($section eq 'JSON') {
 			my ($db, @vals) = split(/[=,]+/, $l);
 			foreach my $s (@vals) {
-				push(@{$sysinfo{$section}{$db}}, $s) if (!grep(/^$s$/, @{$sysinfo{$section}{$db}}));
+				push(@{$sysinfo{$section}{$db}}, $s) if (!grep($_ eq $s, @{$sysinfo{$section}{$db}}));
 			}
 		}
 		elsif ($section eq 'PROCEDURE') {
@@ -13228,7 +13269,7 @@ sub read_sysinfo_file
 		}
 		elsif ($section eq 'PROCESS') {
 			my ($USER,$PID,$CPU,$MEM,$VSZ,$RSS,$TTY,$STAT,$START,$TIME,$COMMAND) = split(/\s+/, $l, 11);
-			push(@{$sysinfo{$section}}, '<tr><td>' . join('</td><td>', $USER,$PID,$CPU,$MEM,$VSZ,$RSS,$TTY,$STAT,$START,$TIME,$COMMAND) . '</td></tr>') if ($l !~/^USER/);
+			push(@{$sysinfo{$section}}, '<tr><td>' . join('</td><td>', map { &html_escape($_) } $USER,$PID,$CPU,$MEM,$VSZ,$RSS,$TTY,$STAT,$START,$TIME,$COMMAND) . '</td></tr>') if ($l !~/^USER/);
 		}
 		elsif ($section eq 'PARTITIONNED_TABLE') {
 			# limit split to 2 fields, check constraint can contains "="
@@ -13356,7 +13397,7 @@ sub clear_db_stats
 	print STDERR "DEBUG: Cleaning memory from PostgreSQL statistics storages\n" if ($DEBUG);
 
 	foreach my $name (@pg_to_be_stored) {
-		if (grep(/^$name$/, 'global_databases', 'global_tbspnames', )) {
+		if (grep($_ eq $name, 'global_databases', 'global_tbspnames', )) {
 			@{$name} = ();
 		} else {
 			%{$name} = ();
@@ -13429,7 +13470,7 @@ sub load_pg_binary
 		%stats = %{ fd_retrieve($lfh) };
 		$lfh->close();
 
-		if (!grep(/^$name$/, 'global_databases', 'global_tbspnames'))
+		if (!grep($_ eq $name, 'global_databases', 'global_tbspnames'))
 		{
 			# Setting global information
 			if ($name eq 'global_infos') {
@@ -13475,7 +13516,7 @@ sub load_pg_binary
 		{
 			# Look for database and tablespace
 			foreach my $d (@{$stats{$name}}) {
-				push(@{$name}, $d) if (!grep(/^$d$/, @{$name}));
+				push(@{$name}, $d) if (!grep($_ eq $d, @{$name}));
 			}
 			delete $stats{$name};
 		}
@@ -13674,14 +13715,14 @@ sub empty_dataset
 
 	my $str = qq{
 <ul id="slides">
-<li class="slide active-slide" id="$divid-slide">
-      <div id="$divid"><br/><br/><br/><br/></div>
+<li class="slide active-slide" id="@{[ &html_escape(@{[ &html_escape($divid) ]}) ]}-slide">
+      <div id="@{[ &html_escape(@{[ &html_escape($divid) ]}) ]}"><br/><br/><br/><br/></div>
       <div class="row">
             <div class="col-md-12">
               <div class="panel panel-default">
               <div class="panel-heading">
-              <h2>$title</h2>
-		<p>$description</p>
+              <h2>@{[ &html_escape(@{[ &html_escape($title) ]}) ]}</h2>
+		<p>@{[ &html_escape(@{[ &html_escape($description) ]}) ]}</p>
               </div>
               <div class="panel-body">
 		<div class="flotr-graph"><blockquote><b>NO DATASET</b></blockquote></div>

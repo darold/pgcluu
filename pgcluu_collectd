@@ -761,7 +761,7 @@ if ($USE_SSH)
 # With remote database connection and no ssh acces, disable system and sar information.
 # A host starting with a slash is the directory of a local Unix socket.
 }
-elsif ($DBHOST && ($DBHOST !~ m#^/#) && !grep(/^$DBHOST$/, 'localhost', '127.0.0.1', '::1'))
+elsif ($DBHOST && ($DBHOST !~ m#^/#) && !grep($_ eq $DBHOST, 'localhost', '127.0.0.1', '::1'))
 {
 	$NO_SYSINFO = 1;
 	$DISABLE_SAR = 1;
@@ -1597,7 +1597,7 @@ sub create_sql_script
 		next if ($db && !$METRICS_COMMANDS{$type}->{repeat});
 		next if ($type =~ /^pgbouncer_|configuration_/);
 		next if (($type =~ /^(user|all)_/) && ($type !~ /^$STAT_TYPE/));
-		next if (($#METRICS >= 0) && !grep(/^$type$/, @METRICS));
+		next if (($#METRICS >= 0) && !grep($_ eq $type, @METRICS));
 
 		# For these extensions a database to connect is required as they use
 		# shared memory and must always be run only one time. They must all
@@ -1715,7 +1715,8 @@ sub run_sql_script
 	$fhs->close();
 
 	my $cmd = $psql_cmd;
-	$cmd =~ s/ -f - / -f '$script_file' /;
+	my $quoted_script_file = &shell_quote($script_file);
+	$cmd =~ s{ -f - }{ -f $quoted_script_file };
 
 	my $fhl;
 	if (!open($fhl, '-|', $cmd)) {
