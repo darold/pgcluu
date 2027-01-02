@@ -121,6 +121,9 @@ my $SSH_USER = '';
 my $SSH_TIMEOUT = 10;
 my $SSH_OPTIONS = "-o ConnectTimeout=$SSH_TIMEOUT -o PreferredAuthentications=hostbased,publickey";
 
+# Executed first in every psql session: the search_path can be set by the owner
+# of a database, without it the objects of the catalog used in the queries could
+# be replaced by other ones, executed with the privileges of the collector.
 my $ALWAYS_SECURE_SEARCH_PATH_SQL = "SELECT pg_catalog.set_config('search_path', '', false);";
 
 # Marker printed by psql \echo in the collector SQL scripts to tell which
@@ -1620,6 +1623,18 @@ sub create_sql_script
 			}
 		}
 
+		# The relations of the extensions are not in pg_catalog, verify at each
+		# run that they are still those of the extension.
+		if ($type eq 'statements_stats' && !$NO_DATABASE)
+		{
+			$DB_INFO{pg_stat_statement} = &has_pgstatstatements();
+			next if (!$DB_INFO{pg_stat_statement});
+		}
+		next if ($type eq 'subxact_stats' && !$NO_DATABASE && !&has_pgsubxactcounters());
+		next if ($type =~ /^(database|relation)_(buffercache|usagecount|isdirty)_stats$/ && !$NO_DATABASE && !&has_pg_buffercache());
+		next if ($type eq 'waitevent_stats' && $db
+			&& &extension_schema(&set_local_psql_command($db), 'pg_wait_sampling', 'pg_wait_sampling_profile') ne 'public');
+
 		if ($type eq 'stats_stats')
 		{
 			next if ($NO_PGSTATS_DUMP);
@@ -1943,7 +1958,7 @@ sub get_partitionned_tables
 		&backend_minimum_version(12, 0) ? "pg_get_constraintdef(con.oid)" : "con.consrc"
 		);
 
-	my @db_parttables = &psql_query($LOCAL_PSQL_PROG, "$ALWAYS_SECURE_SEARCH_PATH_SQL $sql");
+	my @db_parttables = &psql_query($LOCAL_PSQL_PROG, $sql);
 	if ($? != 0) {
 		unlink_pid_and_exit("FATAL: psql error.", 0);
 	}
@@ -1985,16 +2000,48 @@ sub get_partitionned_implementation
 }
 
 ####
+# Return the quoted name of the schema of a relation that belongs to an
+# extension, or an empty string if it is not found.
+# Looking for the name only is not enough: a role that can create objects in
+# the database could create its own one.
+####
+sub extension_schema
+{
+	my ($psql_cmd, $extension, $relation, $preload) = @_;
+
+	my $sql = "SELECT quote_ident(n.nspname) FROM ";
+	if (&backend_minimum_version(9, 1)) {
+		$sql .= "pg_extension e"
+			. " JOIN pg_depend d ON (d.refclassid = 'pg_extension'::regclass AND d.refobjid = e.oid AND d.deptype = 'e')"
+			. " JOIN pg_class c ON (d.classid = 'pg_class'::regclass AND c.oid = d.objid)"
+			. " JOIN pg_namespace n ON (n.oid = c.relnamespace)"
+			. " WHERE e.extname = '$extension' AND c.relname = '$relation'";
+	} else {
+		# No extension before 9.1, the relation must be owned by a superuser
+		$sql .= "pg_class c JOIN pg_namespace n ON (n.oid = c.relnamespace)"
+			. " JOIN pg_roles r ON (r.oid = c.relowner)"
+			. " WHERE c.relname = '$relation' AND r.rolsuper";
+	}
+	$sql .= " AND EXISTS (SELECT 1 FROM pg_settings WHERE name = 'shared_preload_libraries'"
+		. " AND setting LIKE '%$extension%')" if ($preload);
+
+	my @schema = &psql_query($psql_cmd, "$sql;");
+	if ($? != 0) {
+		unlink_pid_and_exit("FATAL: psql error.", 0);
+	}
+	chomp(@schema);
+
+	# More than one line: several schemas or a new line in the name
+	return ($#schema == 0) ? $schema[0] : '';
+}
+
+####
 # Check if the database have the pg_buffercache extension
 ####
 sub has_pg_buffercache
 {
 
-	my $hasit = &psql_query($PSQL_PROG, "SELECT proname FROM pg_proc WHERE proname = 'pg_buffercache_pages';");
-	if ($? != 0) {
-		unlink_pid_and_exit("FATAL: psql error.", 0);
-	}
-	chomp($hasit);
+	my $hasit = (&extension_schema($PSQL_PROG, 'pg_buffercache', 'pg_buffercache') eq 'public');
 	if (!$hasit) {
 		&dprint("WARNING: you ask for pg_buffercache reports but pg_buffercache extention is not installed in the connection database. See -d option to set the startup connection database.\n");
 	}
@@ -2009,11 +2056,8 @@ sub has_pg_buffercache
 sub has_pgstatstatements
 {
 
-	my $hasit = &psql_query($PSQL_PROG, "SELECT n.nspname||'.'||p.proname FROM pg_proc p, pg_namespace n, pg_settings s WHERE p.proname='pg_stat_statements' AND p.pronamespace=n.oid AND s.name='shared_preload_libraries' AND s.setting LIKE '%pg_stat_statements%';");
-	if ($? != 0) {
-		unlink_pid_and_exit("FATAL: psql error.", 0);
-	}
-	chomp($hasit);
+	my $schema = &extension_schema($PSQL_PROG, 'pg_stat_statements', 'pg_stat_statements', 1);
+	my $hasit = ($schema ne '') ? "$schema.pg_stat_statements" : '';
 
 	return $hasit;
 }
@@ -2024,11 +2068,7 @@ sub has_pgstatstatements
 sub has_pgsubxactcounters
 {
 
-	my $hasit = &psql_query($PSQL_PROG, "SELECT n.nspname||'.'||p.proname FROM pg_proc p, pg_namespace n, pg_settings s WHERE p.proname='pg_subxact_counters' AND p.pronamespace=n.oid AND s.name='shared_preload_libraries' AND s.setting LIKE '%pg_subxact_counters%';");
-	if ($? != 0) {
-		unlink_pid_and_exit("FATAL: psql error.", 0);
-	}
-	chomp($hasit);
+	my $hasit = (&extension_schema($PSQL_PROG, 'pg_subxact_counters', 'pg_subxact_counters', 1) eq 'public');
 
 	return $hasit;
 }
@@ -3242,16 +3282,18 @@ sub shell_quote
 }
 
 ####
-# Execute a SQL query with the given psql command. Returns the output of psql,
-# as a list of lines in list context, the exit status is in $?. The query is
-# quoted to never be evaluated by the shell.
+# Execute a SQL query with the given psql command after having set a secure
+# search_path. Returns the output of psql, as a list of lines in list context,
+# the exit status is in $?. The query is quoted to never be evaluated by the
+# shell.
 ####
 sub psql_query
 {
 	my ($psql_cmd, $sql, $redirect) = @_;
 
 	$redirect ||= '';
-	my $script = &shell_quote($sql);
+	# Output of the set_config() call is sent to /dev/null
+	my $script = &shell_quote("\\o /dev/null\n$ALWAYS_SECURE_SEARCH_PATH_SQL\n\\o\n$sql");
 
 	return `printf '%s\\n' $script | $psql_cmd $redirect`;
 }
