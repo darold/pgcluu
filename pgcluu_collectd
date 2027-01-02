@@ -103,6 +103,8 @@ my $DISABLE_PIDSTAT = 0;
 
 # Global storage of extensions installed in each database
 my @extensions = ();
+# Names of the extensions installed in each database
+my %DB_EXTENSIONS = ();
 
 # Set the default mask for file and directory creation
 umask(UMASK);
@@ -842,6 +844,7 @@ close($fhp);
 
 # Generate the psql commands
 $PSQL_PROG .= " -XAtq -F';' ";
+my $PSQL_NODB_PROG = '';
 my $PGBOUNCER_PROG = $PSQL_PROG . ' ' . $PGBOUNCER_ARGS . ' pgbouncer';
 $PSQL_PROG .= " -f - ";
 
@@ -852,13 +855,9 @@ if ($NO_DATABASE) {
 	$PSQL_PROG .= " -h $DBHOST" if ($DBHOST);
 	$PSQL_PROG .= " -p $DBPORT" if ($DBPORT);
 	$PSQL_PROG .= " -U $DBUSER" if ($DBUSER);
-	if ($#dbnames >= 0) {
-		if ($dbnames[0] !~ /^[a-z0-9\_\-]+$/i) {
-			$PSQL_PROG .= " -d '$dbnames[0]'";
-		} else {
-			$PSQL_PROG .= " -d $dbnames[0]";
-		}
-	}
+	# Command without database, see set_local_psql_command()
+	$PSQL_NODB_PROG = $PSQL_PROG;
+	$PSQL_PROG .= ' -d ' . &shell_quote($dbnames[0]) if ($#dbnames >= 0);
 	if ($DBPASS) {
 		$ENV{PGPASSWORD} = $DBPASS;
 	}
@@ -1271,7 +1270,7 @@ sub collect_metrics
 			foreach my $db (@dblist)
 			{
 
-				next if (($#included_dbs >= 0) && !grep(/^$db$/i, @included_dbs));
+				next if (($#included_dbs >= 0) && !grep(lc($_) eq lc($db), @included_dbs));
 				my ($script_repeat_sql, $repeat_outputs) = &create_sql_script($db);
 				if (!$script_repeat_sql) {
 					last;
@@ -1398,6 +1397,7 @@ sub get_initial_info
 	if ($#alldbs > -1)
 	{
 		@extensions = ();
+		%DB_EXTENSIONS = ();
 		my @schemas = ();
 		my @json = ();
 		my @procs = ();
@@ -1414,6 +1414,10 @@ sub get_initial_info
 			foreach my $db (sort @alldbs)
 			{
 				my @ext = &get_extensions($db);
+				# Remove the version, see get_extensions()
+				foreach my $e (@ext) {
+					$DB_EXTENSIONS{$db}{$1} = 1 if ($e =~ /^(.*?)-\d/);
+				}
 				push(@extensions, "$db=" . join(',', sort @ext)) if ($#ext >= 0);
 			}
 			foreach my $e (@extensions) {
@@ -1464,6 +1468,9 @@ sub get_initial_info
 			# Get general partition information
 			foreach my $line (@p) {
 				my ($oid, $content) = split(/[;]/, $line, 2);
+				# The definition of a constraint can contain new lines, the
+				# following lines do not start with the oid of a table.
+				next if ($oid !~ /^\d+$/);
 
 				$parts{$oid} = $db;
 				print $fhl "$db=$oid;$content\n";
@@ -1598,18 +1605,18 @@ sub create_sql_script
 			if ($type eq 'statements_stats')
 			{
 				next if ($NO_STATEMENTS);
-				next if (!grep(/^$db=.*pg_stat_statements/, @extensions));
+				next if (!$DB_EXTENSIONS{$db}{pg_stat_statements});
 			}
 			# Look if there is the pg_wait_sampling extension in this database
 			if ($type eq 'waitevent_stats')
 			{
 				next if ($NO_WAITEVENT);
-				next if (!grep(/^$db=.*pg_wait_sampling/, @extensions));
+				next if (!$DB_EXTENSIONS{$db}{pg_wait_sampling});
 			}
 			# Look if there is the pg_subxact_counters extension in this database
 			if ($type eq 'subxact_stats')
 			{
-				next if (!grep(/^$db=.*pg_subxact_counters/, @extensions));
+				next if (!$DB_EXTENSIONS{$db}{pg_subxact_counters});
 			}
 		}
 
@@ -1755,7 +1762,7 @@ sub fetch_version
 
 	return -1 if ($NO_DATABASE);
 
-	my $pg_ver = `echo "SELECT version();" | $PSQL_PROG 2>&1`;
+	my $pg_ver = &psql_query($PSQL_PROG, "SELECT version();", '2>&1');
 	if ($? != 0) {
 		# Only stop here if there's no pgbouncer querying
 		if (!$PGBOUNCER_ARGS) {
@@ -1807,7 +1814,7 @@ sub get_extensions
 
 	my $LOCAL_PSQL_PROG = &set_local_psql_command($database);
 
-	my @db_extension = `echo "SELECT extname||'-'||extversion FROM pg_extension;" | $LOCAL_PSQL_PROG`;
+	my @db_extension = &psql_query($LOCAL_PSQL_PROG, "SELECT extname||'-'||extversion FROM pg_extension;");
 	if ($? != 0) {
 		unlink_pid_and_exit("FATAL: psql error.", 0);
 	}
@@ -1817,12 +1824,13 @@ sub get_extensions
 }
 
 ####
-# Get the list of database that are not template and that allow connction
+# Get the list of database that are not template and that allow connection.
+# The names are read one per line, a name with a new line can not be used.
 ####
 sub get_databases
 {
 
-	my @dbs = `echo "SELECT datname FROM pg_database WHERE NOT datistemplate AND datallowconn;" | $PSQL_PROG`;
+	my @dbs = &psql_query($PSQL_PROG, "SELECT datname FROM pg_database WHERE NOT datistemplate AND datallowconn AND datname !~ E'[\\n\\r]';");
 	if ($? != 0) {
 		unlink_pid_and_exit("FATAL: psql error.", 0);
 	}
@@ -1838,7 +1846,7 @@ sub get_uptime
 {
 	my $save = shift;
 
-	my $uptime = `echo "SELECT pg_postmaster_start_time();" | $PSQL_PROG`;
+	my $uptime = &psql_query($PSQL_PROG, "SELECT pg_postmaster_start_time();");
 	if ($? != 0) {
 		unlink_pid_and_exit("FATAL: psql error.", 0);
 	}
@@ -1862,7 +1870,7 @@ sub get_uptime
 ####
 sub get_pgdata_path
 {
-	my $path = `echo "SELECT setting FROM pg_settings WHERE name='data_directory';" | $PSQL_PROG`;
+	my $path = &psql_query($PSQL_PROG, "SELECT setting FROM pg_settings WHERE name='data_directory';");
 	if ($? != 0) {
 	       unlink_pid_and_exit("FATAL: psql error.", 0);
 	}
@@ -1881,7 +1889,7 @@ sub get_schemas
 
 	my $LOCAL_PSQL_PROG = &set_local_psql_command($database);
 
-	my @db_schema = `echo "SELECT nspname FROM pg_namespace WHERE nspname !~ '^pg_' AND nspname <> 'information_schema'" | $LOCAL_PSQL_PROG`;
+	my @db_schema = &psql_query($LOCAL_PSQL_PROG, "SELECT nspname FROM pg_namespace WHERE nspname !~ '^pg_' AND nspname <> 'information_schema'");
 	if ($? != 0) {
 		unlink_pid_and_exit("FATAL: psql error.", 0);
 	}
@@ -1899,7 +1907,7 @@ sub get_json_cols
 
 	my $LOCAL_PSQL_PROG = &set_local_psql_command($database);
 
-	my @db_json = `echo "SELECT c.relname||'.'||a.attname FROM pg_attribute a JOIN pg_class c ON (a.attrelid=c.relfilenode) WHERE a.atttypid = 114" | $LOCAL_PSQL_PROG`;
+	my @db_json = &psql_query($LOCAL_PSQL_PROG, "SELECT c.relname||'.'||a.attname FROM pg_attribute a JOIN pg_class c ON (a.attrelid=c.relfilenode) WHERE a.atttypid = 114");
 	if ($? != 0) {
 		unlink_pid_and_exit("FATAL: psql error.", 0);
 	}
@@ -1935,7 +1943,7 @@ sub get_partitionned_tables
 		&backend_minimum_version(12, 0) ? "pg_get_constraintdef(con.oid)" : "con.consrc"
 		);
 
-	my @db_parttables = `echo "$ALWAYS_SECURE_SEARCH_PATH_SQL $sql" | $LOCAL_PSQL_PROG`;
+	my @db_parttables = &psql_query($LOCAL_PSQL_PROG, "$ALWAYS_SECURE_SEARCH_PATH_SQL $sql");
 	if ($? != 0) {
 		unlink_pid_and_exit("FATAL: psql error.", 0);
 	}
@@ -1966,7 +1974,7 @@ sub get_partitionned_implementation
 		. " LEFT JOIN pg_rewrite r ON r.ev_class = p.oid"
 		. " WHERE p.oid = $oid";
 
-	my @db_parttables = `echo "$sql" | $LOCAL_PSQL_PROG`;
+	my @db_parttables = &psql_query($LOCAL_PSQL_PROG, $sql);
 	if ($? != 0) {
 		unlink_pid_and_exit("FATAL: psql error.", 0);
 	}
@@ -1982,7 +1990,7 @@ sub get_partitionned_implementation
 sub has_pg_buffercache
 {
 
-	my $hasit = `echo "SELECT proname FROM pg_proc WHERE proname = 'pg_buffercache_pages';" | $PSQL_PROG`;
+	my $hasit = &psql_query($PSQL_PROG, "SELECT proname FROM pg_proc WHERE proname = 'pg_buffercache_pages';");
 	if ($? != 0) {
 		unlink_pid_and_exit("FATAL: psql error.", 0);
 	}
@@ -2001,7 +2009,7 @@ sub has_pg_buffercache
 sub has_pgstatstatements
 {
 
-	my $hasit = `echo "SELECT n.nspname||'.'||p.proname FROM pg_proc p, pg_namespace n, pg_settings s WHERE p.proname='pg_stat_statements' AND p.pronamespace=n.oid AND s.name='shared_preload_libraries' AND s.setting LIKE '%pg_stat_statements%';" | $PSQL_PROG`;
+	my $hasit = &psql_query($PSQL_PROG, "SELECT n.nspname||'.'||p.proname FROM pg_proc p, pg_namespace n, pg_settings s WHERE p.proname='pg_stat_statements' AND p.pronamespace=n.oid AND s.name='shared_preload_libraries' AND s.setting LIKE '%pg_stat_statements%';");
 	if ($? != 0) {
 		unlink_pid_and_exit("FATAL: psql error.", 0);
 	}
@@ -2016,7 +2024,7 @@ sub has_pgstatstatements
 sub has_pgsubxactcounters
 {
 
-	my $hasit = `echo "SELECT n.nspname||'.'||p.proname FROM pg_proc p, pg_namespace n, pg_settings s WHERE p.proname='pg_subxact_counters' AND p.pronamespace=n.oid AND s.name='shared_preload_libraries' AND s.setting LIKE '%pg_subxact_counters%';" | $PSQL_PROG`;
+	my $hasit = &psql_query($PSQL_PROG, "SELECT n.nspname||'.'||p.proname FROM pg_proc p, pg_namespace n, pg_settings s WHERE p.proname='pg_subxact_counters' AND p.pronamespace=n.oid AND s.name='shared_preload_libraries' AND s.setting LIKE '%pg_subxact_counters%';");
 	if ($? != 0) {
 		unlink_pid_and_exit("FATAL: psql error.", 0);
 	}
@@ -2033,12 +2041,12 @@ sub is_superuser
 	# Assume it is superuser per default. In any case this will raise a psql error.
 	return 1 if (!$usr);
 
-	$DB_INFO{is_superuser} = `echo "SELECT 1 FROM pg_user WHERE usename='$usr' AND usesuper" | $PSQL_PROG`;
+	$DB_INFO{is_superuser} = &psql_query($PSQL_PROG, "SELECT 1 FROM pg_user WHERE usename='$usr' AND usesuper");
 	chomp($DB_INFO{is_superuser});
 	# If not super user look if the user has pg_monitor role
 	if (!$DB_INFO{is_superuser} && &backend_minimum_version(10, 0))
 	{
-		$DB_INFO{is_superuser} = `echo "SELECT 1 from pg_catalog.pg_auth_members m JOIN pg_catalog.pg_roles r ON (m.member = r.oid) WHERE m.member='$usr'::regrole AND m.roleid = 'pg_monitor'::regrole" | $PSQL_PROG`;
+		$DB_INFO{is_superuser} = &psql_query($PSQL_PROG, "SELECT 1 from pg_catalog.pg_auth_members m JOIN pg_catalog.pg_roles r ON (m.member = r.oid) WHERE m.member='$usr'::regrole AND m.roleid = 'pg_monitor'::regrole");
 		chomp($DB_INFO{is_superuser});
 	}
 
@@ -2295,7 +2303,7 @@ sub run_os_command
 ####
 sub get_postmaster_pid
 {
-	my $pid = `echo "SELECT pid FROM pg_stat_activity WHERE backend_type = 'checkpointer';" | $PSQL_PROG 2>/dev/null`;
+	my $pid = &psql_query($PSQL_PROG, "SELECT pid FROM pg_stat_activity WHERE backend_type = 'checkpointer';", '2>/dev/null');
 	chomp($pid);
 	if ($pid =~ /^\d+$/)
 	{
@@ -3211,7 +3219,7 @@ sub get_proc_name
 
 	my $LOCAL_PSQL_PROG = &set_local_psql_command($database);
 
-	my @db_proc = `echo "SELECT n.nspname||'.'||p.proname FROM pg_proc p, pg_namespace n WHERE p.pronamespace=n.oid AND n.nspname NOT IN ('pg_catalog', 'information_schema');" | $LOCAL_PSQL_PROG`;
+	my @db_proc = &psql_query($LOCAL_PSQL_PROG, "SELECT n.nspname||'.'||p.proname FROM pg_proc p, pg_namespace n WHERE p.pronamespace=n.oid AND n.nspname NOT IN ('pg_catalog', 'information_schema');");
 	if ($? != 0) {
 		unlink_pid_and_exit("FATAL: psql error.", 0);
 	}
@@ -3221,20 +3229,51 @@ sub get_proc_name
 
 }
 
+####
+# Quote a string to be used as a single word in a shell command
+####
+sub shell_quote
+{
+	my $str = shift;
+
+	$str =~ s/'/'\\''/g;
+
+	return "'$str'";
+}
+
+####
+# Execute a SQL query with the given psql command. Returns the output of psql,
+# as a list of lines in list context, the exit status is in $?. The query is
+# quoted to never be evaluated by the shell.
+####
+sub psql_query
+{
+	my ($psql_cmd, $sql, $redirect) = @_;
+
+	$redirect ||= '';
+	my $script = &shell_quote($sql);
+
+	return `printf '%s\\n' $script | $psql_cmd $redirect`;
+}
+
+####
+# Returns the psql command to connect to the given database
+####
 sub set_local_psql_command
 {
 	my $database = shift;
 
-	my $local_psql_prog = $PSQL_PROG;
-
-	$local_psql_prog =~ s/-d\s*[^\s]+//;
-	if ($database !~ /^[a-z0-9\_\-]+$/i) {
-		$local_psql_prog .= " -d '$database'";
-	} else {
-		$local_psql_prog .= " -d $database";
+	# Names given at command line are used as is, like for the first connection
+	if ($database !~ /^[a-z0-9\_\-]+$/i && !grep($_ eq $database, @dbnames))
+	{
+		# A name that contains a = sign or that looks like an URI is used by
+		# psql as a connection string, always use a connection string where
+		# the name is quoted.
+		$database =~ s/([\\'])/\\$1/g;
+		$database = "dbname='$database'";
 	}
 
-	return $local_psql_prog;
+	return $PSQL_NODB_PROG . ' -d ' . &shell_quote($database);
 }
 
 sub get_proc_count
@@ -3243,7 +3282,7 @@ sub get_proc_count
 
 	my $LOCAL_PSQL_PROG = &set_local_psql_command($database);
 
-	my $db_proc = `echo "SELECT count(p.proname) FROM pg_proc p, pg_namespace n WHERE p.pronamespace=n.oid AND n.nspname NOT IN ('pg_catalog', 'information_schema');" | $LOCAL_PSQL_PROG`;
+	my $db_proc = &psql_query($LOCAL_PSQL_PROG, "SELECT count(p.proname) FROM pg_proc p, pg_namespace n WHERE p.pronamespace=n.oid AND n.nspname NOT IN ('pg_catalog', 'information_schema');");
 	if ($? != 0) {
 		unlink_pid_and_exit("FATAL: psql error.", 0);
 	}
@@ -3265,7 +3304,7 @@ sub get_triggers
 
 	my $LOCAL_PSQL_PROG = &set_local_psql_command($database);
 
-	my $db_trigger = `echo "SELECT count(tgname) FROM pg_trigger WHERE NOT tgisinternal;" | $LOCAL_PSQL_PROG`;
+	my $db_trigger = &psql_query($LOCAL_PSQL_PROG, "SELECT count(tgname) FROM pg_trigger WHERE NOT tgisinternal;");
 	if ($? != 0) {
 		unlink_pid_and_exit("FATAL: psql error.", 0);
 	}
@@ -3504,7 +3543,7 @@ sub dump_unlogged
 ####
 sub get_configuration_files
 {
-	my @cfiles = `echo "SELECT setting FROM pg_settings WHERE name IN ('config_file','hba_file','ident_file','data_directory');" | $PSQL_PROG`;
+	my @cfiles = &psql_query($PSQL_PROG, "SELECT setting FROM pg_settings WHERE name IN ('config_file','hba_file','ident_file','data_directory');");
 	if ($? != 0) {
 		unlink_pid_and_exit("FATAL: psql error.", 0);
 	}
