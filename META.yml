@@ -25,4 +25,4 @@ resources:
     git: git@github.com:darold/pgcluu.git
     type: git
     web: http://pgcluu.darold.net/
-version: 5.1
+version: 5.2

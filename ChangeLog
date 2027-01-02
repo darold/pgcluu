@@ -1,3 +1,46 @@
+2027-01-02 - Version 5.2
+
+This is a security release that fixes vulnerabilities, where an ordinary
+PostgreSQL role could reach the host running the collector or the browser
+viewing the reports. All users are strongly encouraged to upgrade and to
+restart pgcluu_collectd.
+
+Security fixes:
+
+  - pgcluu_collectd: the name of a database was inserted in the psql
+    command line without escaping the single quotes, and the SQL queries
+    were passed to the shell between double quotes. A role allowed to
+    create a database (CREATEDB), or to create a table in any collected
+    database (through the definition of a CHECK constraint of an inherited
+    table), could execute arbitrary commands as the system user running
+    the collector, usually postgres. Database names and queries are now
+    quoted for the shell, and a name that looks like a connection string
+    is no longer interpreted by psql. Thanks to MAYASEVEN Netwalker for
+    the report.
+  - pgcluu_collectd: some queries were run with the search_path of the
+    database, that can be set by its owner. Objects with the name of
+    those of pg_catalog were used instead and executed with the
+    privileges of the collector, usually a superuser. A secure
+    search_path is now set before every query, and the relations of the
+    pg_stat_statements, pg_buffercache, pg_wait_sampling and
+    pg_subxact_counters extensions are checked to really belong to the
+    extension. Thanks to MAYASEVEN Netwalker for the report.
+  - pgcluu and pgcluu.cgi: the reports are built from data collected in
+    the databases (names of databases, schemas, tables and indexes,
+    pg_stat_statements queries, pg_hba rules, settings, sysinfo content)
+    that were inserted in the HTML pages without escaping, allowing
+    stored cross-site scripting when a report is viewed in a browser. All
+    values are now passed through html_escape() and js_escape(), and the
+    db, dev and action CGI parameters are URL-encoded in the generated
+    links.
+
+Hardening:
+
+  - pgcluu_collectd: quote the SQL script file path in run_sql_script().
+  - Do not use untrusted values as regular expressions anymore in pgcluu,
+    pgcluu.cgi and pgcluu_collectd: anchored grep(/^$var$/, ...) is
+    replaced by an exact comparison.
+
 2026-12-27 - Version 5.1
 
 This release adds new reports on replication slots and a new Actions
